@@ -25,17 +25,26 @@ jobs:
       # The first zip carries ci/apply_zips.py itself, so pull ci/ out of any
       # zip before running it. Later zips just reuse the file already in the repo.
       - name: Apply update zips
+        id: apply_zips
         run: |
           set -o pipefail
           shopt -s nullglob
-          for z in *.zip; do unzip -o -q "$z" 'ci/*' 2>/dev/null || true; done
-          if [ -f ci/apply_zips.py ]; then
-            python3 ci/apply_zips.py 2>&1 | tee logs/apply.log
+          zips=(*.zip)
+          if [ ${#zips[@]} -eq 0 ]; then
+            echo "No update zip files found; skipping zip step."
+            echo "applied=false" >> "$GITHUB_OUTPUT"
           else
-            echo "ci/apply_zips.py not found; skipping zip step" | tee logs/apply.log
+            for z in "${zips[@]}"; do unzip -o -q "$z" 'ci/*' 2>/dev/null || true; done
+            if [ -f ci/apply_zips.py ]; then
+              python3 ci/apply_zips.py 2>&1 | tee logs/apply.log
+            else
+              echo "ci/apply_zips.py not found; skipping zip step" | tee logs/apply.log
+            fi
+            echo "applied=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Commit applied files
+        if: steps.apply_zips.outputs.applied == 'true'
         run: |
           git config user.name "nyagro-ci"
           git config user.email "nyagro-ci@users.noreply.github.com"
@@ -63,7 +72,7 @@ jobs:
         run: |
           SHA=""
           if [ -f ci/TDLIB_COMMIT ]; then
-            SHA="$(grep -v '^[[:space:]]*#' ci/TDLIB_COMMIT | tr -d '[:space:]')"
+            SHA="$(grep -v '^[[:space:]]*#' ci/TDLIB_COMMIT | tr -d '[:space:]' || true)"
           fi
           if [ -z "$SHA" ]; then
             SHA="$(git ls-remote https://github.com/tdlib/td.git HEAD | awk '{print $1}')"

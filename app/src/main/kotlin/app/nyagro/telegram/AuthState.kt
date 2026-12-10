@@ -2,6 +2,7 @@ package app.nyagro.telegram
 
 sealed interface AuthState {
     data object Starting : AuthState
+    data object TdlibNotBuilt : AuthState
     data object MissingApiKeys : AuthState
     data object PhoneNeeded : AuthState
     data class CodeNeeded(val phone: String) : AuthState

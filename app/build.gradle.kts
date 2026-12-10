@@ -5,7 +5,9 @@ plugins {
 }
 
 // TDLib is built by CI (ci/build-tdlib.sh) and copied in by ci/install-tdlib.sh.
-if (!file("src/td/java/org/drinkless/tdlib/TdApi.java").exists()) {
+val hasTdlib = file("src/td/java/org/drinkless/tdlib/TdApi.java").exists()
+val requireTdlib = providers.gradleProperty("requireTdlib").orNull == "true" || System.getenv("CI") == "true"
+if (requireTdlib && !hasTdlib) {
     throw GradleException("TDLib is not installed. Run ci/build-tdlib.sh and ci/install-tdlib.sh first (CI does this).")
 }
 
@@ -29,7 +31,14 @@ android {
     }
 
     sourceSets {
-        getByName("main").java.srcDir("src/td/java")
+        getByName("main") {
+            if (hasTdlib) {
+                java.srcDir("src/td/java")
+                kotlin.srcDir("src/tdlibReal/kotlin")
+            } else {
+                kotlin.srcDir("src/tdlibPending/kotlin")
+            }
+        }
     }
 
     // Do not remove or modify these signingConfigs. They are necessary for building, installing,

@@ -44,6 +44,11 @@ class TdClient(context: Context, private val dbKey: ByteArray) {
 
     fun submitPassword(password: String) = fire(TdApi.CheckAuthenticationPassword(password))
 
+    suspend fun fetchAccountName(): String {
+        val me: TdApi.User = call(TdApi.GetMe())
+        return listOf(me.firstName, me.lastName).filter { it.isNotBlank() }.joinToString(" ")
+    }
+
     fun close() {
         client?.send(TdApi.Close(), null)
     }
@@ -114,5 +119,9 @@ class TdClient(context: Context, private val dbKey: ByteArray) {
         client?.send(p, Client.ResultHandler { r ->
             if (r is TdApi.Error) _error.value = r.message
         })
+    }
+
+    companion object {
+        const val isAvailable: Boolean = true
     }
 }
