@@ -59,12 +59,61 @@ jobs:
         with:
           gradle-version: 8.9
 
+      - name: Resolve TDLib commit
+        run: |
+          SHA=""
+          if [ -f ci/TDLIB_COMMIT ]; then
+            SHA="$(grep -v '^[[:space:]]*#' ci/TDLIB_COMMIT | tr -d '[:space:]')"
+          fi
+          if [ -z "$SHA" ]; then
+            SHA="$(git ls-remote https://github.com/tdlib/td.git HEAD | awk '{print $1}')"
+          fi
+          echo "TDLIB_SHA=$SHA" >> "$GITHUB_ENV"
+          echo "Using TDLib commit: $SHA"
+
+      - name: Cache TDLib
+        id: cache-tdlib
+        uses: actions/cache@v4
+        with:
+          path: tdlib-out
+          key: tdlib-${{ runner.os }}-${{ env.TDLIB_SHA }}
+
+      - name: Build TDLib from source
+        if: steps.cache-tdlib.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail
+          bash ci/build-tdlib.sh tdlib-out 2>&1 | tee logs/tdlib.log
+
+      - name: Install TDLib into project
+        run: |
+          set -o pipefail
+          bash ci/install-tdlib.sh tdlib-out 2>&1 | tee -a logs/tdlib.log
+
+      - name: Ensure debug keystore
+        run: |
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              base64 -d debug.keystore.base64 > debug.keystore
+            else
+              keytool -genkeypair -v -keystore debug.keystore \
+                -storepass android -alias androiddebugkey -keypass android \
+                -keyalg RSA -keysize 2048 -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
+          fi
+
       - name: Build debug APK
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
         run: |
           set -o pipefail
           gradle --no-daemon --stacktrace assembleDebug 2>&1 | tee logs/build.log
 
       - name: Unit tests
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
         run: |
           set -o pipefail
           gradle --no-daemon --stacktrace testDebugUnitTest 2>&1 | tee logs/test.log
@@ -73,10 +122,13 @@ jobs:
         if: always()
         run: |
           {
-            echo '### Last lines of the build log'
-            echo '```'
-            cat logs/*.log 2>/dev/null | tail -n 120
-            echo '```'
+            for f in logs/*.log; do
+              [ -f "$f" ] || continue
+              echo "### $f (last 60 lines)"
+              echo '```'
+              tail -n 60 "$f"
+              echo '```'
+            done
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK

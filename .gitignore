@@ -7,5 +7,8 @@ local.properties
 captures/
 .cxx/
 logs/
+tdlib-out/
+app/src/td/
+app/src/main/jniLibs/
 *.jks
 *.keystore

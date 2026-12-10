@@ -19,9 +19,9 @@ import app.nyagro.ui.components.NyagroMark
 import app.nyagro.ui.theme.NyagroColors
 import app.nyagro.ui.theme.raised
 
-/** Honest status screen until Telegram storage is built. Nothing here is simulated. */
+/** Honest status screen until the storage channel and file engine are built. Nothing here is simulated. */
 @Composable
-fun VaultReadyScreen() {
+fun ConnectedScreen(accountName: String) {
     Column(
         Modifier
             .fillMaxSize()
@@ -31,12 +31,12 @@ fun VaultReadyScreen() {
     ) {
         NyagroMark(Modifier.size(44.dp))
         Spacer(Modifier.height(20.dp))
-        Text("Your vault is ready", style = MaterialTheme.typography.headlineLarge, color = NyagroColors.Ink)
+        Text("Connected", style = MaterialTheme.typography.headlineLarge, color = NyagroColors.Ink)
         Spacer(Modifier.height(24.dp))
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             StatusCard("Encryption key", "Created on this device and protected by the Android Keystore.", done = true)
-            StatusCard("Recovery key", "Confirmed by you. It is not stored on this phone.", done = true)
-            StatusCard("Telegram storage", "Not connected yet. This arrives in the next update.", done = false)
+            StatusCard("Telegram account", if (accountName.isBlank()) "Signed in." else "Signed in as $accountName.", done = true)
+            StatusCard("Storage channel", "Not created yet. This arrives in the next update.", done = false)
         }
     }
 }
@@ -51,7 +51,7 @@ private fun StatusCard(title: String, body: String, done: Boolean) {
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
-            (if (done) "DONE" else "PENDING"),
+            if (done) "DONE" else "PENDING",
             style = MaterialTheme.typography.labelSmall,
             color = if (done) NyagroColors.Ok else NyagroColors.Warn,
         )

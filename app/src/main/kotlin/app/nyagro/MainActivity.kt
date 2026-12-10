@@ -16,8 +16,11 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import app.nyagro.ui.home.VaultReadyScreen
+import app.nyagro.ui.home.ConnectedScreen
+import app.nyagro.ui.login.LoginScreen
 import app.nyagro.ui.setup.RecoveryKeyScreen
 import app.nyagro.ui.splash.SplashScreen
 import app.nyagro.ui.theme.NyagroTheme
@@ -34,6 +37,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             NyagroTheme {
+                val auth by vm.authState.collectAsState()
+                val error by vm.error.collectAsState()
+                val name by vm.accountName.collectAsState()
                 Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.White)) {
                     AnimatedContent(
                         targetState = vm.stage,
@@ -49,7 +55,15 @@ class MainActivity : ComponentActivity() {
                                 recoveryText = vm.recoveryText.orEmpty(),
                                 onConfirm = vm::confirmRecoverySaved,
                             )
-                            Stage.Ready -> VaultReadyScreen()
+                            Stage.Login -> LoginScreen(
+                                auth = auth,
+                                error = error,
+                                onPhone = vm::submitPhone,
+                                onCode = vm::submitCode,
+                                onPassword = vm::submitPassword,
+                                onEdit = vm::clearError,
+                            )
+                            Stage.Connected -> ConnectedScreen(name.orEmpty())
                         }
                     }
                 }

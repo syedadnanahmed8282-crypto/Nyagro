@@ -4,6 +4,15 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// TDLib is built by CI (ci/build-tdlib.sh) and copied in by ci/install-tdlib.sh.
+if (!file("src/td/java/org/drinkless/tdlib/TdApi.java").exists()) {
+    throw GradleException("TDLib is not installed. Run ci/build-tdlib.sh and ci/install-tdlib.sh first (CI does this).")
+}
+
+// Telegram API credentials come from the environment (GitHub Actions secrets), never from the repo.
+val tgApiId: Int = System.getenv("TG_API_ID")?.trim()?.toIntOrNull() ?: 0
+val tgApiHash: String = (System.getenv("TG_API_HASH") ?: "").filter { it.isLetterOrDigit() }
+
 android {
     namespace = "app.nyagro"
     compileSdk = 35
@@ -12,8 +21,15 @@ android {
         applicationId = "app.nyagro"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
+        buildConfigField("int", "TG_API_ID", tgApiId.toString())
+        buildConfigField("String", "TG_API_HASH", "\"$tgApiHash\"")
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+    }
+
+    sourceSets {
+        getByName("main").java.srcDir("src/td/java")
     }
 
     // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -57,6 +73,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/versions/**", "META-INF/DEPENDENCIES")
@@ -76,6 +93,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
     // Argon2id (lightweight API only; the platform provider is not used)
     implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
