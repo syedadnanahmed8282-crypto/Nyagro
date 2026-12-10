@@ -1,0 +1,59 @@
+package app.nyagro
+
+import android.graphics.Color
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import app.nyagro.ui.home.VaultReadyScreen
+import app.nyagro.ui.setup.RecoveryKeyScreen
+import app.nyagro.ui.splash.SplashScreen
+import app.nyagro.ui.theme.NyagroTheme
+
+class MainActivity : ComponentActivity() {
+    private val vm: AppViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // The app is light only, so bars stay transparent with dark icons.
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+        )
+        super.onCreate(savedInstanceState)
+        setContent {
+            NyagroTheme {
+                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.White)) {
+                    AnimatedContent(
+                        targetState = vm.stage,
+                        transitionSpec = {
+                            (fadeIn(tween(450)) + scaleIn(tween(450), initialScale = 0.98f)) togetherWith
+                                fadeOut(tween(250))
+                        },
+                        label = "stage",
+                    ) { stage ->
+                        when (stage) {
+                            Stage.Splash -> SplashScreen(onFinished = vm::onSplashFinished)
+                            Stage.Setup -> RecoveryKeyScreen(
+                                recoveryText = vm.recoveryText.orEmpty(),
+                                onConfirm = vm::confirmRecoverySaved,
+                            )
+                            Stage.Ready -> VaultReadyScreen()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,101 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare log folder
+        run: mkdir -p logs
+
+      # The first zip carries ci/apply_zips.py itself, so pull ci/ out of any
+      # zip before running it. Later zips just reuse the file already in the repo.
+      - name: Apply update zips
+        run: |
+          set -o pipefail
+          shopt -s nullglob
+          for z in *.zip; do unzip -o -q "$z" 'ci/*' 2>/dev/null || true; done
+          if [ -f ci/apply_zips.py ]; then
+            python3 ci/apply_zips.py 2>&1 | tee logs/apply.log
+          else
+            echo "ci/apply_zips.py not found; skipping zip step" | tee logs/apply.log
+          fi
+
+      - name: Commit applied files
+        run: |
+          git config user.name "nyagro-ci"
+          git config user.email "nyagro-ci@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "nothing to commit"
+          else
+            git commit -m "Apply update zip [skip ci]"
+            git pull --rebase origin "${GITHUB_REF_NAME}" || true
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Build debug APK
+        run: |
+          set -o pipefail
+          gradle --no-daemon --stacktrace assembleDebug 2>&1 | tee logs/build.log
+
+      - name: Unit tests
+        run: |
+          set -o pipefail
+          gradle --no-daemon --stacktrace testDebugUnitTest 2>&1 | tee logs/test.log
+
+      - name: Log tail in summary
+        if: always()
+        run: |
+          {
+            echo '### Last lines of the build log'
+            echo '```'
+            cat logs/*.log 2>/dev/null | tail -n 120
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APK
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nyagro-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: |
+            logs/
+            app/build/reports/tests/
+            app/build/test-results/
+          if-no-files-found: ignore
+          retention-days: 14

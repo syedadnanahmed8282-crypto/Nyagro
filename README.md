@@ -1,11 +1,13 @@
-<div align="center">
+# Nyagro (ন্যগ্রোধ)
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Private, client-side-encrypted cloud drive that uses Telegram as storage. Early development.
 
-  <h1>Built with AI Studio</h2>
+## Status (drop 1)
+- Done and unit-tested on a JVM: AES-256-GCM frame/chunk encryption, key hierarchy, recovery key, Argon2id, key wrap.
+- Done, not yet run on a device: splash, recovery-key screen, Keystore vault.
+- Not built yet: Telegram (TDLib), upload/download engine, file manager, gallery, notes, players.
 
-  <p>The fastest path from prompt to production with Gemini.</p>
-
-  <a href="https://aistudio.google.com/apps">Start building</a>
-
-</div>
+## Updates by zip
+Put a `*.zip` in the repo root and push. CI extracts it to the same paths, deletes the zip, commits, builds the APK.
+A zip may contain `_delete.txt` (one path per line) to remove files. `.github/workflows/` is never touched by zips.
+Artifacts of each run: `nyagro-debug-apk` and `build-log`.
