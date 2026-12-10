@@ -73,10 +73,6 @@ fun LoginScreen(
             Column {
                 when (state) {
                     AuthState.Starting, AuthState.Ready -> Info("Connecting to Telegram", "One moment.")
-                    AuthState.TdlibNotBuilt -> Info(
-                        "TDLib not bundled",
-                        "This preview build does not include native TDLib. Push to GitHub Actions to build the full APK with TDLib.",
-                    )
                     AuthState.MissingApiKeys -> Info(
                         "Telegram keys missing",
                         "This build has no Telegram API keys. Add TG_API_ID and TG_API_HASH as secrets in the GitHub repository settings, then run the build again.",

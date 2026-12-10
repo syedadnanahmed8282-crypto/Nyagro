@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.drinkless.tdlib.TdApi
 
 enum class Stage { Splash, Setup, Login, Connected }
 
@@ -82,10 +83,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun startTelegram() {
         if (td != null) return
-        if (!TdClient.isAvailable) {
-            _auth.value = AuthState.TdlibNotBuilt
-            return
-        }
         if (BuildConfig.TG_API_ID == 0 || BuildConfig.TG_API_HASH.isEmpty()) {
             _auth.value = AuthState.MissingApiKeys
             return
@@ -109,7 +106,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun onTelegramReady(client: TdClient) {
-        _accountName.value = client.fetchAccountName()
+        val me: TdApi.User = client.call(TdApi.GetMe())
+        _accountName.value = listOf(me.firstName, me.lastName).filter { it.isNotBlank() }.joinToString(" ")
         stage = Stage.Connected
     }
 
