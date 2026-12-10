@@ -13,13 +13,18 @@ sudo apt-get install -y -qq gperf php-cli perl cmake unzip >/dev/null
 unset ANDROID_NDK_HOME ANDROID_NDK_ROOT ANDROID_NDK ANDROID_NDK_LATEST_HOME
 
 WORK="$(mktemp -d)"
-git clone https://github.com/tdlib/td.git "$WORK/td"
+git init "$WORK/td"
+git -C "$WORK/td" remote add origin https://github.com/tdlib/td.git
+git -C "$WORK/td" fetch --depth 1 origin "$SHA" || git -C "$WORK/td" fetch origin
 git -C "$WORK/td" checkout "$SHA"
 cd "$WORK/td/example/android"
 
-# Build only the ABIs we ship. Harmless if the pattern does not match.
-sed -i -E 's/^([[:space:]]*for ABI in )[^;]*(; do)/\1arm64-v8a armeabi-v7a\2/' build-openssl.sh build-tdlib.sh || true
-grep -n "ABI in" build-openssl.sh build-tdlib.sh || true
+# Build only the ABIs we ship (cuts build time in half).
+sed -i -E '/armeabi-v7a/ { s/\bx86_64\b//g; s/\bx86\b//g; }' build-openssl.sh build-tdlib.sh || true
+grep -n "armeabi-v7a" build-openssl.sh build-tdlib.sh || true
+
+export CMAKE_BUILD_PARALLEL_LEVEL="$(nproc)"
+export MAKEFLAGS="-j$(nproc)"
 
 ./fetch-sdk.sh
 NDK_DIR="$(find "$PWD" -maxdepth 5 -type d -path '*/ndk/*' -regex '.*/ndk/[0-9.]+' | head -n 1)"
@@ -35,7 +40,7 @@ if ! ./build-openssl.sh "$SDK" ''; then
   bash -x ./build-openssl.sh "$SDK" '' 2>&1 | tail -n 80 || true
   exit 1
 fi
-./build-tdlib.sh "$SDK" ''
+./build-tdlib.sh "$SDK" '' '' '' '' '' 'arm64-v8a armeabi-v7a'
 
 test -d tdlib/libs && test -f tdlib/java/org/drinkless/tdlib/TdApi.java
 rm -rf "$OUT" && mkdir -p "$OUT"
