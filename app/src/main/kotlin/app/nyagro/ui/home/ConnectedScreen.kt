@@ -1,7 +1,14 @@
 package app.nyagro.ui.home
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,19 +17,34 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.nyagro.storage.ByteFormat
 import app.nyagro.telegram.ChannelState
+import app.nyagro.transfer.FileItem
+import app.nyagro.transfer.UploadItem
+import app.nyagro.transfer.UploadStatus
+import app.nyagro.ui.components.DoneDot
 import app.nyagro.ui.components.NyagroMark
 import app.nyagro.ui.components.PrimaryButton
+import app.nyagro.ui.components.TypeTile
 import app.nyagro.ui.theme.NyagroColors
 import app.nyagro.ui.theme.raised
+import java.text.DateFormat
+import java.util.Date
 
 private enum class Status(val label: String, val color: Color) {
     Done("DONE", NyagroColors.Ok),
@@ -31,9 +53,20 @@ private enum class Status(val label: String, val color: Color) {
     Failed("FAILED", NyagroColors.Danger),
 }
 
-/** Honest status screen until the file engine is built. Nothing here is simulated. */
+/** First real screen: upload a file, see progress, see what is stored. Download and open come next. */
 @Composable
-fun ConnectedScreen(accountName: String, channel: ChannelState, onRetry: () -> Unit) {
+fun ConnectedScreen(
+    accountName: String,
+    channel: ChannelState,
+    uploads: List<UploadItem>,
+    files: List<FileItem>,
+    onRetry: () -> Unit,
+    onPick: (Uri) -> Unit,
+    onDismissUpload: (String) -> Unit,
+) {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) onPick(uri)
+    }
     Column(
         Modifier
             .fillMaxSize()
@@ -44,18 +77,45 @@ fun ConnectedScreen(accountName: String, channel: ChannelState, onRetry: () -> U
     ) {
         NyagroMark(Modifier.size(44.dp))
         Spacer(Modifier.height(20.dp))
-        Text("Connected", style = MaterialTheme.typography.headlineLarge, color = NyagroColors.Ink)
+        Text("Your files", style = MaterialTheme.typography.headlineLarge, color = NyagroColors.Ink)
+        Spacer(Modifier.height(16.dp))
+        PrimaryButton("Upload a file", onClick = { picker.launch(arrayOf("*/*")) }, enabled = channel == ChannelState.Ready)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Each file is encrypted on this phone first. Keep the app open while a file uploads.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = NyagroColors.Muted,
+        )
+
+        if (uploads.isNotEmpty()) {
+            Spacer(Modifier.height(20.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                uploads.forEach { UploadCard(it, onDismissUpload) }
+            }
+        }
+
         Spacer(Modifier.height(24.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            StatusCard("Encryption key", "Created on this phone and protected by the Android Keystore.", Status.Done)
-            StatusCard("Recovery key", "Confirmed by you. It is not stored on this phone.", Status.Done)
+        Text("STORED", style = MaterialTheme.typography.labelSmall, color = NyagroColors.Sky600)
+        Spacer(Modifier.height(8.dp))
+        if (files.isEmpty()) {
+            Text("Nothing here yet.", style = MaterialTheme.typography.bodyMedium, color = NyagroColors.Muted)
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                files.forEach { FileCard(it) }
+            }
+        }
+
+        Spacer(Modifier.height(28.dp))
+        Text("STATUS", style = MaterialTheme.typography.labelSmall, color = NyagroColors.Sky600)
+        Spacer(Modifier.height(8.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             StatusCard("Telegram account", if (accountName.isBlank()) "Signed in." else "Signed in as $accountName.", Status.Done)
             when (channel) {
                 ChannelState.Idle -> StatusCard("Private storage channel", "Waiting to start.", Status.Pending)
                 ChannelState.Working -> StatusCard("Private storage channel", "Creating your private channel in Telegram.", Status.Working)
                 ChannelState.Ready -> StatusCard(
                     "Private storage channel",
-                    "Ready. It is muted and archived in Telegram. Please do not delete it, your files will live there.",
+                    "Ready. It is muted and archived in Telegram. Please do not delete it, your files live there.",
                     Status.Done,
                 )
                 is ChannelState.Failed -> {
@@ -63,7 +123,70 @@ fun ConnectedScreen(accountName: String, channel: ChannelState, onRetry: () -> U
                     PrimaryButton("Try again", onClick = onRetry)
                 }
             }
-            StatusCard("Upload and download", "Not built yet. This arrives in the next update.", Status.Pending)
+            StatusCard("Download and open", "Not built yet. This arrives in the next update.", Status.Pending)
+        }
+    }
+}
+
+@Composable
+private fun UploadCard(item: UploadItem, onDismiss: (String) -> Unit) {
+    val fraction = if (item.totalBytes > 0) (item.doneBytes.toFloat() / item.totalBytes).coerceIn(0f, 1f) else 0f
+    val active = item.status == UploadStatus.Encrypting || item.status == UploadStatus.Uploading
+    Column(Modifier.fillMaxWidth().raised().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(item.name, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
+                Text(
+                    when (item.status) {
+                        UploadStatus.Queued -> "Waiting"
+                        UploadStatus.Encrypting -> "Encrypting · ${(fraction * 100).toInt()}%"
+                        UploadStatus.Uploading -> "Uploading · ${(fraction * 100).toInt()}%"
+                        UploadStatus.Done -> "Stored · ${ByteFormat.size(item.totalBytes)}"
+                        UploadStatus.Failed -> item.note ?: "Failed"
+                    },
+                    color = if (item.status == UploadStatus.Failed) NyagroColors.Danger else NyagroColors.Muted,
+                    fontSize = 12.sp,
+                )
+            }
+            if (item.status == UploadStatus.Done) DoneDot()
+            if (item.status == UploadStatus.Done || item.status == UploadStatus.Failed) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "Dismiss",
+                    color = NyagroColors.Sky600,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onDismiss(item.id) }
+                        .padding(4.dp),
+                )
+            }
+        }
+        if (active) {
+            Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(NyagroColors.Line)) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(fraction)
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Brush.horizontalGradient(listOf(NyagroColors.ButtonTop, NyagroColors.ButtonBottom))),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FileCard(file: FileItem) {
+    val tag = file.name.substringAfterLast('.', "").uppercase().take(3).ifEmpty { "FILE" }
+    val date = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(file.createdAtMillis))
+    Row(Modifier.fillMaxWidth().raised().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        TypeTile(tag, NyagroColors.Sky600)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(file.name, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
+            Text("${ByteFormat.size(file.size)} · $date · ${file.parts} part${if (file.parts == 1) "" else "s"}", color = NyagroColors.Muted, fontSize = 12.sp)
         }
     }
 }

@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import java.io.File
@@ -74,11 +74,22 @@ class TdClient(context: Context, private val dbKey: ByteArray) {
     suspend fun sendTextAndAwait(chatId: Long, text: String): TdApi.Message {
         val content = TdApi.InputMessageText()
         content.text = TdApi.FormattedText(text, arrayOf<TdApi.TextEntity>())
+        return sendAndAwait(chatId, content, TEXT_TIMEOUT_MS)
+    }
+
+    /** Sends any message and waits until Telegram has really accepted it. Throws [TdException] on failure or timeout. */
+    suspend fun sendAndAwait(chatId: Long, content: TdApi.InputMessageContent, timeoutMs: Long): TdApi.Message {
         val request = TdApi.SendMessage()
         request.chatId = chatId
         request.inputMessageContent = content
         val pending = call(request)
-        return withTimeout(SEND_TIMEOUT_MS) { waiter(chatId, pending.id).await() }
+        val key = "$chatId:${pending.id}"
+        try {
+            return withTimeoutOrNull(timeoutMs) { waiter(chatId, pending.id).await() }
+                ?: throw TdException(408, "Timed out waiting for Telegram")
+        } finally {
+            sendWaiters.remove(key)
+        }
     }
 
     private fun waiter(chatId: Long, oldMessageId: Long): CompletableDeferred<TdApi.Message> =
@@ -143,6 +154,6 @@ class TdClient(context: Context, private val dbKey: ByteArray) {
     }
 
     private companion object {
-        const val SEND_TIMEOUT_MS = 60_000L
+        const val TEXT_TIMEOUT_MS = 60_000L
     }
 }

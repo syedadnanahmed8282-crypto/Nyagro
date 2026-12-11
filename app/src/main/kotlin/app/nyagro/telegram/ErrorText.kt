@@ -22,6 +22,10 @@ object ErrorText {
         }
     }
 
+    /** Seconds Telegram asked us to wait, or null when the error is not a rate limit. */
+    fun retryAfterSeconds(message: String): Int? =
+        retryAfter.find(message.uppercase())?.groupValues?.get(1)?.toIntOrNull()
+
     fun waitText(seconds: Int): String = when {
         seconds < 90 -> plural(seconds.coerceAtLeast(1), "second")
         seconds < 5400 -> plural((seconds + 59) / 60, "minute")

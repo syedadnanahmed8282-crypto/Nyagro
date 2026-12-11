@@ -1,0 +1,167 @@
+package app.nyagro.transfer
+
+import app.nyagro.crypto.ChunkCodec
+import app.nyagro.crypto.FrameCipher
+import app.nyagro.crypto.FrameLayout
+import app.nyagro.crypto.KeyHierarchy
+import app.nyagro.storage.ChunkRef
+import app.nyagro.storage.FileManifest
+import app.nyagro.storage.ManifestStore
+import app.nyagro.telegram.ErrorText
+import app.nyagro.telegram.TdClient
+import app.nyagro.telegram.TdException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import org.drinkless.tdlib.TdApi
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.security.DigestInputStream
+import java.security.MessageDigest
+import java.security.SecureRandom
+import kotlin.math.min
+
+/** What to upload. [size] must be the exact number of bytes [open] will deliver. */
+class SourceFile(val name: String, val mime: String, val size: Long, val open: () -> InputStream)
+
+enum class Phase { Encrypting, Uploading, Finishing }
+
+/**
+ * Encrypts a file chunk by chunk and stores each chunk as one opaque document in the storage channel.
+ * Chunks go up one after another, never in parallel, and every Telegram rate-limit answer is obeyed.
+ * If anything fails, the chunks already sent are deleted again so no orphans stay behind.
+ */
+class Uploader(
+    private val td: TdClient,
+    private val keys: KeyHierarchy,
+    private val store: ManifestStore,
+    private val workDir: File,
+    private val chatId: Long,
+    private val random: SecureRandom = SecureRandom(),
+) {
+
+    suspend fun upload(
+        source: SourceFile,
+        onProgress: (doneBytes: Long, phase: Phase, chunk: Int, chunks: Int) -> Unit,
+    ): FileManifest = withContext(Dispatchers.IO) {
+        workDir.mkdirs()
+        val fileId = ByteArray(FrameCipher.FILE_ID_LEN).also { random.nextBytes(it) }
+        val prefix = ByteArray(FrameCipher.PREFIX_LEN).also { random.nextBytes(it) }
+        val dek = KeyHierarchy.newFileKey(random)
+        val layout = FrameLayout(source.size)
+        val codec = ChunkCodec(FrameCipher(dek, fileId, prefix), layout)
+        val digest = MessageDigest.getInstance("SHA-256")
+        val refs = ArrayList<ChunkRef>()
+        val hex = FileManifest.hex(fileId)
+        var done = 0L
+        var manifestSaved = false
+        try {
+            source.open().use { raw ->
+                val input = DigestInputStream(BufferedInputStream(raw, 1 shl 16), digest)
+                for (chunk in 0 until layout.chunkCount) {
+                    val tmp = File(workDir, "$hex-$chunk.bin")
+                    try {
+                        onProgress(done, Phase.Encrypting, chunk, layout.chunkCount)
+                        BufferedOutputStream(FileOutputStream(tmp), 1 shl 16).use { out ->
+                            codec.encryptChunk(chunk, input, out)
+                        }
+                        onProgress(done, Phase.Uploading, chunk, layout.chunkCount)
+                        val sent = withRetry { td.sendAndAwait(chatId, document(tmp), CHUNK_TIMEOUT_MS) }
+                        refs += ChunkRef(chunk, sent.id, tmp.length())
+                        done += layout.chunkPlainLength(chunk)
+                    } finally {
+                        tmp.delete()
+                    }
+                }
+            }
+            onProgress(done, Phase.Finishing, layout.chunkCount, layout.chunkCount)
+            val manifest = FileManifest(
+                fileId = fileId,
+                name = source.name,
+                mime = source.mime,
+                plainSize = source.size,
+                createdAtMillis = System.currentTimeMillis(),
+                keyVersion = KEY_VERSION,
+                noncePrefix = prefix,
+                frameSize = layout.frameSize,
+                framesPerChunk = layout.framesPerChunk,
+                wrappedKey = keys.wrapFileKey(fileId, KEY_VERSION, dek),
+                sha256 = digest.digest(),
+                chunks = refs.toList(),
+            )
+            val sealed = store.save(manifest, keys)
+            manifestSaved = true
+            val manifestFile = File(workDir, "$hex.manifest.bin")
+            try {
+                manifestFile.writeBytes(sealed)
+                val sent = withRetry { td.sendAndAwait(chatId, document(manifestFile), CHUNK_TIMEOUT_MS) }
+                store.saveManifestMessageId(hex, sent.id)
+            } finally {
+                manifestFile.delete()
+            }
+            manifest
+        } catch (e: Throwable) {
+            withContext(NonCancellable) {
+                if (manifestSaved) store.delete(hex)
+                deleteMessages(refs.map { it.messageId })
+            }
+            throw e
+        } finally {
+            dek.fill(0)
+        }
+    }
+
+    private fun document(file: File): TdApi.InputMessageDocument {
+        val d = TdApi.InputMessageDocument()
+        d.document = TdApi.InputFileLocal(file.absolutePath)
+        d.disableContentTypeDetection = true
+        return d
+    }
+
+    private suspend fun deleteMessages(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        try {
+            val req = TdApi.DeleteMessages()
+            req.chatId = chatId
+            req.messageIds = ids.toLongArray()
+            req.revoke = true
+            td.call(req)
+        } catch (_: Exception) {
+            // Best effort. Leftover chunks are unreadable without the key anyway.
+        }
+    }
+
+    /** Obeys Telegram's "retry after N seconds" and retries brief network trouble with growing pauses. */
+    private suspend fun <T> withRetry(block: suspend () -> T): T {
+        var attempt = 0
+        while (true) {
+            try {
+                return block()
+            } catch (e: TdException) {
+                attempt++
+                val wait = ErrorText.retryAfterSeconds(e.message ?: "")
+                if (wait != null && attempt <= MAX_RATE_RETRIES) {
+                    delay((wait + 1) * 1000L)
+                } else if (isTransient(e) && attempt <= MAX_NETWORK_RETRIES) {
+                    delay(min(30_000L, 1000L shl attempt) + random.nextInt(500))
+                } else {
+                    throw e
+                }
+            }
+        }
+    }
+
+    private fun isTransient(e: TdException): Boolean =
+        e.code == 408 || e.code == 500 || e.code == 502 || e.code == 503 || e.code == 504
+
+    private companion object {
+        const val KEY_VERSION = 1
+        const val CHUNK_TIMEOUT_MS = 15 * 60 * 1000L
+        const val MAX_RATE_RETRIES = 8
+        const val MAX_NETWORK_RETRIES = 5
+    }
+}

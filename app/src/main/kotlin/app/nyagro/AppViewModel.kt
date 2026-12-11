@@ -1,6 +1,9 @@
 package app.nyagro
 
 import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -11,17 +14,31 @@ import app.nyagro.crypto.Hkdf
 import app.nyagro.crypto.KeyHierarchy
 import app.nyagro.crypto.RecoveryKey
 import app.nyagro.security.LocalKeyVault
+import app.nyagro.storage.ManifestStore
 import app.nyagro.telegram.AuthState
 import app.nyagro.telegram.ChannelState
 import app.nyagro.telegram.ErrorText
 import app.nyagro.telegram.StorageChannel
 import app.nyagro.telegram.TdClient
 import app.nyagro.telegram.TdException
+import app.nyagro.transfer.FileItem
+import app.nyagro.transfer.Phase
+import app.nyagro.transfer.SourceFile
+import app.nyagro.transfer.UploadItem
+import app.nyagro.transfer.UploadStatus
+import app.nyagro.transfer.Uploader
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.io.File
+import java.io.IOException
+import java.util.UUID
 import org.drinkless.tdlib.TdApi
 
 enum class Stage { Splash, Onboarding, Login, Recovery, Permission, Home }
@@ -49,7 +66,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _channel = MutableStateFlow<ChannelState>(ChannelState.Idle)
     val channelState: StateFlow<ChannelState> = _channel.asStateFlow()
 
+    private val _uploads = MutableStateFlow<List<UploadItem>>(emptyList())
+    val uploads: StateFlow<List<UploadItem>> = _uploads.asStateFlow()
+
+    private val _files = MutableStateFlow<List<FileItem>>(emptyList())
+    val files: StateFlow<List<FileItem>> = _files.asStateFlow()
+
     private var td: TdClient? = null
+    private var keys: KeyHierarchy? = null
+    private val uploadMutex = Mutex()
     private var pendingWrap: ByteArray? = null
 
     // ---- first run flow: Splash, Onboarding, Login, Recovery, Permission, Home ----
@@ -115,6 +140,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 ""
             }
         }
+        refreshFiles()
         if (prefs.recoveryConfirmed) {
             proceedAfterRecovery()
         } else {
@@ -185,6 +211,123 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- files: upload and list ----
+
+    private fun app(): Application = getApplication()
+
+    private fun manifestStore() = ManifestStore(File(app().noBackupFilesDir, "index"))
+
+    private fun sessionKeys(): KeyHierarchy {
+        keys?.let { return it }
+        val master = vault.load() ?: throw IllegalStateException("master key missing")
+        return KeyHierarchy(master).also {
+            master.fill(0)
+            keys = it
+        }
+    }
+
+    fun refreshFiles() {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                _files.value = manifestStore().list(sessionKeys())
+                    .sortedByDescending { it.createdAtMillis }
+                    .map { FileItem(it.fileIdHex, it.name, it.plainSize, it.createdAtMillis, it.chunks.size) }
+            } catch (e: Exception) {
+                // The list stays as it was; uploads and status cards report real problems.
+            }
+        }
+    }
+
+    private class Meta(val name: String, val mime: String, val size: Long)
+
+    private fun readMeta(uri: Uri): Meta {
+        val cr = app().contentResolver
+        var name = uri.lastPathSegment ?: "file"
+        var size = -1L
+        cr.query(uri, null, null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                val n = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (n >= 0) c.getString(n)?.let { name = it }
+                val sz = c.getColumnIndex(OpenableColumns.SIZE)
+                if (sz >= 0 && !c.isNull(sz)) size = c.getLong(sz)
+            }
+        }
+        return Meta(name, cr.getType(uri) ?: "application/octet-stream", size)
+    }
+
+    private fun update(id: String, change: (UploadItem) -> UploadItem) {
+        _uploads.update { list -> list.map { if (it.id == id) change(it) else it } }
+    }
+
+    fun dismissUpload(id: String) {
+        _uploads.update { list -> list.filterNot { it.id == id && (it.status == UploadStatus.Done || it.status == UploadStatus.Failed) } }
+    }
+
+    fun upload(uri: Uri) {
+        val id = UUID.randomUUID().toString()
+        val meta = try {
+            readMeta(uri)
+        } catch (e: Exception) {
+            _uploads.update { it + UploadItem(id, "file", 0, 0, UploadStatus.Failed, "Could not read this file.") }
+            return
+        }
+        try {
+            app().contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: Exception) {
+            // Not every provider allows it; the current grant is enough while the app is open.
+        }
+        _uploads.update { it + UploadItem(id, meta.name, meta.size.coerceAtLeast(0), 0, UploadStatus.Queued) }
+        viewModelScope.launch {
+            uploadMutex.withLock {
+                var copy: File? = null
+                try {
+                    val client = td ?: throw IllegalStateException("Not connected to Telegram.")
+                    if (_channel.value != ChannelState.Ready) throw IllegalStateException("The storage channel is not ready yet.")
+                    val cr = app().contentResolver
+                    val source: SourceFile
+                    if (meta.size > 0) {
+                        source = SourceFile(meta.name, meta.mime, meta.size) {
+                            cr.openInputStream(uri) ?: throw IOException("Cannot open the file.")
+                        }
+                    } else {
+                        // Size unknown (or empty): copy to a private temp file once so the exact size is known.
+                        val tmp = File(app().cacheDir, "upload/src-$id").also { it.parentFile?.mkdirs() }
+                        copy = tmp
+                        cr.openInputStream(uri)?.use { input -> tmp.outputStream().use { input.copyTo(it) } }
+                            ?: throw IOException("Cannot open the file.")
+                        source = SourceFile(meta.name, meta.mime, tmp.length()) { tmp.inputStream() }
+                        update(id) { it.copy(totalBytes = tmp.length()) }
+                    }
+                    val uploader = Uploader(
+                        td = client,
+                        keys = sessionKeys(),
+                        store = manifestStore(),
+                        workDir = File(app().cacheDir, "upload"),
+                        chatId = prefs.storageChatId,
+                    )
+                    uploader.upload(source) { done, phase, _, _ ->
+                        update(id) {
+                            it.copy(
+                                doneBytes = done,
+                                status = if (phase == Phase.Uploading) UploadStatus.Uploading else UploadStatus.Encrypting,
+                            )
+                        }
+                    }
+                    update(id) { it.copy(doneBytes = it.totalBytes, status = UploadStatus.Done) }
+                    refreshFiles()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: TdException) {
+                    update(id) { it.copy(status = UploadStatus.Failed, note = ErrorText.friendly(e.code, e.message ?: "")) }
+                } catch (e: Exception) {
+                    update(id) { it.copy(status = UploadStatus.Failed, note = e.message ?: "Upload failed.") }
+                } finally {
+                    copy?.delete()
+                }
+            }
+        }
+    }
+
     // ---- login input ----
 
     fun submitPhone(phone: String) = td?.submitPhone(phone)
@@ -193,6 +336,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun clearError() = td?.clearError()
 
     override fun onCleared() {
+        keys?.wipe()
         td?.close()
     }
 }

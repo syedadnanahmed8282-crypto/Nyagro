@@ -43,6 +43,8 @@ class MainActivity : ComponentActivity() {
                 val error by vm.error.collectAsState()
                 val name by vm.accountName.collectAsState()
                 val channel by vm.channelState.collectAsState()
+                val uploads by vm.uploads.collectAsState()
+                val files by vm.files.collectAsState()
                 Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.White)) {
                     AnimatedContent(
                         targetState = vm.stage,
@@ -71,7 +73,11 @@ class MainActivity : ComponentActivity() {
                             Stage.Home -> ConnectedScreen(
                                 accountName = name.orEmpty(),
                                 channel = channel,
+                                uploads = uploads,
+                                files = files,
                                 onRetry = vm::setupChannel,
+                                onPick = vm::upload,
+                                onDismissUpload = vm::dismissUpload,
                             )
                         }
                     }
