@@ -18,55 +18,34 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.nyagro.ui.components.NyagroMark
 import app.nyagro.ui.theme.NyagroColors
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 private val EaseOutExpo = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+
+// The system splash draws the 108dp launcher foreground inside a 288dp frame (scale 8/3).
+// The mark's 64 unit box is therefore 64 * 8/3 dp, so both splashes show the same picture at the same size.
+private const val MARK_DP = 64f * 288f / 108f
 
 @Composable
 fun SplashScreen(onFinished: () -> Unit) {
     val finished by rememberUpdatedState(onFinished)
-    val logo = remember { Animatable(0f) }
     val credit = remember { Animatable(0f) }
 
     LaunchedEffect(Unit) {
-        coroutineScope {
-            launch { logo.animateTo(1f, tween(1000, easing = EaseOutExpo)) }
-            launch {
-                delay(500)
-                credit.animateTo(1f, tween(700, easing = EaseOutExpo))
-            }
-        }
-        delay(550)
+        delay(250)
+        credit.animateTo(1f, tween(700, easing = EaseOutExpo))
+        delay(900)
         finished()
     }
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color.White, NyagroColors.Mist))),
-    ) {
-        NyagroMark(
-            Modifier
-                .align(Alignment.Center)
-                .size(132.dp)
-                .graphicsLayer {
-                    val p = logo.value
-                    alpha = p
-                    scaleX = 0.84f + 0.16f * p
-                    scaleY = 0.84f + 0.16f * p
-                    translationY = (1f - p) * 18.dp.toPx()
-                },
-        )
+    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.White)) {
+        NyagroMark(Modifier.align(Alignment.Center).size(MARK_DP.dp))
         Column(
             Modifier
                 .align(Alignment.BottomCenter)

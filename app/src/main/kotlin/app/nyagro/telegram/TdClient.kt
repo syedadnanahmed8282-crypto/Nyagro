@@ -3,14 +3,17 @@ package app.nyagro.telegram
 import android.content.Context
 import android.os.Build
 import app.nyagro.BuildConfig
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeout
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -27,6 +30,7 @@ class TdClient(context: Context, private val dbKey: ByteArray) {
     val error: StateFlow<String?> = _error.asStateFlow()
 
     private var client: Client? = null
+    private val sendWaiters = ConcurrentHashMap<String, CompletableDeferred<TdApi.Message>>()
 
     fun start() {
         if (client != null) return
@@ -66,18 +70,40 @@ class TdClient(context: Context, private val dbKey: ByteArray) {
         }
     }
 
+    /** Sends a text message and waits until Telegram has really accepted it. Returns the final message. */
+    suspend fun sendTextAndAwait(chatId: Long, text: String): TdApi.Message {
+        val content = TdApi.InputMessageText()
+        content.text = TdApi.FormattedText(text, arrayOf<TdApi.TextEntity>())
+        val request = TdApi.SendMessage()
+        request.chatId = chatId
+        request.inputMessageContent = content
+        val pending = call(request)
+        return withTimeout(SEND_TIMEOUT_MS) { waiter(chatId, pending.id).await() }
+    }
+
+    private fun waiter(chatId: Long, oldMessageId: Long): CompletableDeferred<TdApi.Message> =
+        sendWaiters.computeIfAbsent("$chatId:$oldMessageId") { CompletableDeferred() }
+
     private fun fire(function: TdApi.Function<*>) {
         _error.value = null
         client?.send(
             function,
             Client.ResultHandler { r ->
-                if (r is TdApi.Error) _error.value = r.message
+                if (r is TdApi.Error) _error.value = ErrorText.friendly(r.code, r.message)
             },
         )
     }
 
     private fun onUpdate(obj: TdApi.Object) {
-        if (obj is TdApi.UpdateAuthorizationState) onAuthState(obj.authorizationState)
+        when (obj) {
+            is TdApi.UpdateAuthorizationState -> onAuthState(obj.authorizationState)
+            is TdApi.UpdateMessageSendSucceeded ->
+                waiter(obj.message.chatId, obj.oldMessageId).complete(obj.message)
+            is TdApi.UpdateMessageSendFailed ->
+                waiter(obj.message.chatId, obj.oldMessageId)
+                    .completeExceptionally(TdException(obj.error.code, obj.error.message))
+            else -> Unit
+        }
     }
 
     private fun onAuthState(state: TdApi.AuthorizationState) {
@@ -112,7 +138,11 @@ class TdClient(context: Context, private val dbKey: ByteArray) {
         p.systemVersion = Build.VERSION.RELEASE
         p.applicationVersion = BuildConfig.VERSION_NAME
         client?.send(p, Client.ResultHandler { r ->
-            if (r is TdApi.Error) _error.value = r.message
+            if (r is TdApi.Error) _error.value = ErrorText.friendly(r.code, r.message)
         })
+    }
+
+    private companion object {
+        const val SEND_TIMEOUT_MS = 60_000L
     }
 }

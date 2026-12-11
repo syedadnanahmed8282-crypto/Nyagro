@@ -46,6 +46,16 @@ class RecoveryKey private constructor(private val secret: ByteArray) {
             return RecoveryKey(s)
         }
 
+        /** Normalises one typed group for comparison: upper case, no separators, I/L as 1 and O as 0. */
+        fun normalizeGroup(text: String): String =
+            text.uppercase().filter { it != ' ' && it != '-' && it != '\n' && it != '\t' }.map {
+                when (it) {
+                    'I', 'L' -> '1'
+                    'O' -> '0'
+                    else -> it
+                }
+            }.joinToString("")
+
         private fun checksum(s: ByteArray): ByteArray =
             MessageDigest.getInstance("SHA-256").digest(s).copyOf(CHECK_LEN)
     }

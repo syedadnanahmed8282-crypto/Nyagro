@@ -1,0 +1,36 @@
+package app.nyagro
+
+import android.content.Context
+
+/** Non-secret flags and ids. Secrets live in [app.nyagro.security.LocalKeyVault]. */
+class AppPrefs(context: Context) {
+    private val sp = context.applicationContext.getSharedPreferences("nyagro_prefs", Context.MODE_PRIVATE)
+
+    var onboardingDone: Boolean
+        get() = sp.getBoolean("onboarding_done", false)
+        set(v) = sp.edit().putBoolean("onboarding_done", v).apply()
+
+    var recoveryConfirmed: Boolean
+        get() = sp.getBoolean("recovery_confirmed", false)
+        set(v) = sp.edit().putBoolean("recovery_confirmed", v).apply()
+
+    var permissionAsked: Boolean
+        get() = sp.getBoolean("permission_asked", false)
+        set(v) = sp.edit().putBoolean("permission_asked", v).apply()
+
+    var storageChatId: Long
+        get() = sp.getLong("storage_chat_id", 0L)
+        set(v) = sp.edit().putLong("storage_chat_id", v).apply()
+
+    var storageHeaderMessageId: Long
+        get() = sp.getLong("storage_header_message_id", 0L)
+        set(v) = sp.edit().putLong("storage_header_message_id", v).apply()
+
+    var storageHeaderPinned: Boolean
+        get() = sp.getBoolean("storage_header_pinned", false)
+        set(v) = sp.edit().putBoolean("storage_header_pinned", v).apply()
+
+    var storageQuietDone: Boolean
+        get() = sp.getBoolean("storage_quiet_done", false)
+        set(v) = sp.edit().putBoolean("storage_quiet_done", v).apply()
+}

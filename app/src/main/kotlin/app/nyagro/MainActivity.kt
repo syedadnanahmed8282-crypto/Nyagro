@@ -21,6 +21,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import app.nyagro.ui.home.ConnectedScreen
 import app.nyagro.ui.login.LoginScreen
+import app.nyagro.ui.onboarding.OnboardingScreen
+import app.nyagro.ui.permission.PermissionScreen
 import app.nyagro.ui.setup.RecoveryKeyScreen
 import app.nyagro.ui.splash.SplashScreen
 import app.nyagro.ui.theme.NyagroTheme
@@ -40,6 +42,7 @@ class MainActivity : ComponentActivity() {
                 val auth by vm.authState.collectAsState()
                 val error by vm.error.collectAsState()
                 val name by vm.accountName.collectAsState()
+                val channel by vm.channelState.collectAsState()
                 Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.White)) {
                     AnimatedContent(
                         targetState = vm.stage,
@@ -51,10 +54,7 @@ class MainActivity : ComponentActivity() {
                     ) { stage ->
                         when (stage) {
                             Stage.Splash -> SplashScreen(onFinished = vm::onSplashFinished)
-                            Stage.Setup -> RecoveryKeyScreen(
-                                recoveryText = vm.recoveryText.orEmpty(),
-                                onConfirm = vm::confirmRecoverySaved,
-                            )
+                            Stage.Onboarding -> OnboardingScreen(onFinished = vm::onOnboardingFinished)
                             Stage.Login -> LoginScreen(
                                 auth = auth,
                                 error = error,
@@ -63,7 +63,16 @@ class MainActivity : ComponentActivity() {
                                 onPassword = vm::submitPassword,
                                 onEdit = vm::clearError,
                             )
-                            Stage.Connected -> ConnectedScreen(name.orEmpty())
+                            Stage.Recovery -> RecoveryKeyScreen(
+                                recoveryText = vm.recoveryText.orEmpty(),
+                                onConfirm = vm::confirmRecoverySaved,
+                            )
+                            Stage.Permission -> PermissionScreen(onDone = vm::onPermissionHandled)
+                            Stage.Home -> ConnectedScreen(
+                                accountName = name.orEmpty(),
+                                channel = channel,
+                                onRetry = vm::setupChannel,
+                            )
                         }
                     }
                 }

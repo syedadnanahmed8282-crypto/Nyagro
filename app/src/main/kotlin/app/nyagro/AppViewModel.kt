@@ -6,27 +6,34 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.nyagro.crypto.ChannelHeader
 import app.nyagro.crypto.Hkdf
 import app.nyagro.crypto.KeyHierarchy
 import app.nyagro.crypto.RecoveryKey
 import app.nyagro.security.LocalKeyVault
 import app.nyagro.telegram.AuthState
+import app.nyagro.telegram.ChannelState
+import app.nyagro.telegram.ErrorText
+import app.nyagro.telegram.StorageChannel
 import app.nyagro.telegram.TdClient
+import app.nyagro.telegram.TdException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 
-enum class Stage { Splash, Setup, Login, Connected }
+enum class Stage { Splash, Onboarding, Login, Recovery, Permission, Home }
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val vault = LocalKeyVault(app)
+    private val prefs = AppPrefs(app)
 
     var stage by mutableStateOf(Stage.Splash)
         private set
 
-    /** Shown once during setup, held in memory only. */
+    /** Shown during recovery setup, held in memory only. */
     var recoveryText by mutableStateOf<String?>(null)
         private set
 
@@ -39,46 +46,39 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _accountName = MutableStateFlow<String?>(null)
     val accountName: StateFlow<String?> = _accountName.asStateFlow()
 
+    private val _channel = MutableStateFlow<ChannelState>(ChannelState.Idle)
+    val channelState: StateFlow<ChannelState> = _channel.asStateFlow()
+
     private var td: TdClient? = null
-    private var pendingKeys: KeyHierarchy? = null
     private var pendingWrap: ByteArray? = null
 
+    // ---- first run flow: Splash, Onboarding, Login, Recovery, Permission, Home ----
+
     fun onSplashFinished() {
-        if (vault.hasMasterKey()) {
-            stage = Stage.Login
-            startTelegram()
-        } else {
-            prepareSetup()
-            stage = Stage.Setup
-        }
+        if (!prefs.onboardingDone) stage = Stage.Onboarding else beginLogin()
     }
 
-    private fun prepareSetup() {
-        if (pendingKeys != null) return
-        val keys = KeyHierarchy.generate()
-        val recovery = RecoveryKey.generate()
-        val text = recovery.format()
-        val wrap = keys.wrapMasterWithRecovery(recovery)
-        // Prove the displayed key really restores the master key before the user is asked to save it.
-        val check = KeyHierarchy.recoverFromWrapped(RecoveryKey.parse(text), wrap)
-        check.wipe()
-        recovery.wipe()
-        pendingKeys = keys
-        pendingWrap = wrap
-        recoveryText = text
+    fun onOnboardingFinished() {
+        prefs.onboardingDone = true
+        beginLogin()
     }
 
-    fun confirmRecoverySaved() {
-        val keys = pendingKeys ?: return
-        val wrap = pendingWrap ?: return
-        vault.store(keys.masterKeyBytes())
-        vault.storeRecoveryWrap(wrap)
-        keys.wipe()
-        pendingKeys = null
-        pendingWrap = null
-        recoveryText = null
+    private fun beginLogin() {
         stage = Stage.Login
+        try {
+            ensureMasterKey()
+        } catch (e: Exception) {
+            _auth.value = AuthState.Unsupported("secure storage: ${e.message}")
+            return
+        }
         startTelegram()
+    }
+
+    private fun ensureMasterKey() {
+        if (vault.hasMasterKey()) return
+        val keys = KeyHierarchy.generate()
+        vault.store(keys.masterKeyBytes())
+        keys.wipe()
     }
 
     private fun startTelegram() {
@@ -106,10 +106,86 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun onTelegramReady(client: TdClient) {
-        val me: TdApi.User = client.call(TdApi.GetMe())
-        _accountName.value = listOf(me.firstName, me.lastName).filter { it.isNotBlank() }.joinToString(" ")
-        stage = Stage.Connected
+        if (stage != Stage.Login) return
+        if (_accountName.value == null) {
+            _accountName.value = try {
+                val me: TdApi.User = client.call(TdApi.GetMe())
+                listOf(me.firstName, me.lastName).filter { it.isNotBlank() }.joinToString(" ")
+            } catch (e: TdException) {
+                ""
+            }
+        }
+        if (prefs.recoveryConfirmed) {
+            proceedAfterRecovery()
+        } else {
+            try {
+                prepareRecovery()
+                stage = Stage.Recovery
+            } catch (e: Exception) {
+                _auth.value = AuthState.Unsupported("recovery key: ${e.message}")
+            }
+        }
     }
+
+    // ---- recovery key ----
+
+    /** Makes a fresh recovery key for the master key on this phone. Nothing is stored until the person confirms. */
+    private fun prepareRecovery() {
+        val master = vault.load() ?: throw IllegalStateException("master key missing")
+        val keys = KeyHierarchy(master)
+        master.fill(0)
+        val recovery = RecoveryKey.generate()
+        val text = recovery.format()
+        val wrap = keys.wrapMasterWithRecovery(recovery)
+        // Prove the displayed key really restores the master key before the person is asked to save it.
+        KeyHierarchy.recoverFromWrapped(RecoveryKey.parse(text), wrap).wipe()
+        keys.wipe()
+        recovery.wipe()
+        pendingWrap = wrap
+        recoveryText = text
+    }
+
+    fun confirmRecoverySaved() {
+        val wrap = pendingWrap ?: return
+        vault.storeRecoveryWrap(wrap)
+        prefs.recoveryConfirmed = true
+        pendingWrap = null
+        recoveryText = null
+        proceedAfterRecovery()
+    }
+
+    private fun proceedAfterRecovery() {
+        setupChannel()
+        stage = if (prefs.permissionAsked) Stage.Home else Stage.Permission
+    }
+
+    fun onPermissionHandled() {
+        prefs.permissionAsked = true
+        stage = Stage.Home
+    }
+
+    // ---- storage channel ----
+
+    fun setupChannel() {
+        val client = td ?: return
+        if (_channel.value is ChannelState.Working) return
+        viewModelScope.launch {
+            _channel.value = ChannelState.Working
+            _channel.value = try {
+                val wrap = vault.loadRecoveryWrap() ?: throw IllegalStateException("recovery data missing")
+                StorageChannel(client, prefs).ensure(ChannelHeader.encode(wrap))
+                ChannelState.Ready
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: TdException) {
+                ChannelState.Failed(ErrorText.friendly(e.code, e.message ?: ""))
+            } catch (e: Exception) {
+                ChannelState.Failed(e.message ?: "Unknown error")
+            }
+        }
+    }
+
+    // ---- login input ----
 
     fun submitPhone(phone: String) = td?.submitPhone(phone)
     fun submitCode(code: String) = td?.submitCode(code)
