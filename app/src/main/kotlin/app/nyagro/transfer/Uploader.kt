@@ -116,9 +116,12 @@ class Uploader(
     }
 
     private fun document(file: File): TdApi.InputMessageDocument {
+        // This TDLib version nests the file and the detection flag inside InputDocument.
+        val doc = TdApi.InputDocument()
+        doc.document = TdApi.InputFileLocal(file.absolutePath)
+        doc.disableContentTypeDetection = true
         val d = TdApi.InputMessageDocument()
-        d.document = TdApi.InputFileLocal(file.absolutePath)
-        d.disableContentTypeDetection = true
+        d.document = doc
         return d
     }
 
