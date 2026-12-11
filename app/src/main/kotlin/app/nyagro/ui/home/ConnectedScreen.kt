@@ -21,9 +21,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,7 +69,16 @@ fun ConnectedScreen(
     onRetry: () -> Unit,
     onPick: (Uri) -> Unit,
     onDismissUpload: (String) -> Unit,
+    onSave: (String, Uri) -> Unit,
+    onDelete: (String) -> Unit,
 ) {
+    var saving by remember { mutableStateOf<String?>(null) }
+    var deleting by remember { mutableStateOf<FileItem?>(null) }
+    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri: Uri? ->
+        val which = saving
+        saving = null
+        if (uri != null && which != null) onSave(which, uri)
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) onPick(uri)
     }
@@ -101,7 +116,7 @@ fun ConnectedScreen(
             Text("Nothing here yet.", style = MaterialTheme.typography.bodyMedium, color = NyagroColors.Muted)
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                files.forEach { FileCard(it) }
+                files.forEach { f -> FileCard(f, onSave = { saving = f.id; saver.launch(f.name) }, onDelete = { deleting = f }) }
             }
         }
 
@@ -123,8 +138,16 @@ fun ConnectedScreen(
                     PrimaryButton("Try again", onClick = onRetry)
                 }
             }
-            StatusCard("Download and open", "Not built yet. This arrives in the next update.", Status.Pending)
         }
+    }
+    deleting?.let { f ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Delete this file?") },
+            text = { Text("${f.name} will be removed from your private channel. This cannot be undone.") },
+            confirmButton = { TextButton(onClick = { onDelete(f.id); deleting = null }) { Text("Delete", color = NyagroColors.Danger) } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+        )
     }
 }
 
@@ -140,8 +163,8 @@ private fun UploadCard(item: UploadItem, onDismiss: (String) -> Unit) {
                     when (item.status) {
                         UploadStatus.Queued -> "Waiting"
                         UploadStatus.Encrypting -> "Encrypting · ${(fraction * 100).toInt()}%"
-                        UploadStatus.Uploading -> "Uploading · ${(fraction * 100).toInt()}%"
-                        UploadStatus.Done -> "Stored · ${ByteFormat.size(item.totalBytes)}"
+                        UploadStatus.Uploading -> (if (item.download) "Downloading and decrypting" else "Uploading") + " · ${(fraction * 100).toInt()}%"
+                        UploadStatus.Done -> (if (item.download) "Saved · " else "Stored · ") + ByteFormat.size(item.totalBytes)
                         UploadStatus.Failed -> item.note ?: "Failed"
                     },
                     color = if (item.status == UploadStatus.Failed) NyagroColors.Danger else NyagroColors.Muted,
@@ -178,7 +201,7 @@ private fun UploadCard(item: UploadItem, onDismiss: (String) -> Unit) {
 }
 
 @Composable
-private fun FileCard(file: FileItem) {
+private fun FileCard(file: FileItem, onSave: () -> Unit, onDelete: () -> Unit) {
     val tag = file.name.substringAfterLast('.', "").uppercase().take(3).ifEmpty { "FILE" }
     val date = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(file.createdAtMillis))
     Row(Modifier.fillMaxWidth().raised().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -188,6 +211,10 @@ private fun FileCard(file: FileItem) {
             Text(file.name, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
             Text("${ByteFormat.size(file.size)} · $date · ${file.parts} part${if (file.parts == 1) "" else "s"}", color = NyagroColors.Muted, fontSize = 12.sp)
         }
+        Text("Save", color = NyagroColors.Sky600, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onSave() }.padding(8.dp))
+        Text("Delete", color = NyagroColors.Danger, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onDelete() }.padding(8.dp))
     }
 }
 

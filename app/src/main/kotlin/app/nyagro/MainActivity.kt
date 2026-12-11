@@ -85,6 +85,8 @@ class MainActivity : ComponentActivity() {
                                 onRetry = vm::setupChannel,
                                 onPick = vm::upload,
                                 onDismissUpload = vm::dismissUpload,
+                                onSave = vm::saveFile,
+                                onDelete = vm::deleteFile,
                             )
                         }
                     }

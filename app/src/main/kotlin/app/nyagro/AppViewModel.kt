@@ -3,6 +3,7 @@ package app.nyagro
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +23,7 @@ import app.nyagro.telegram.StorageChannel
 import app.nyagro.telegram.TdClient
 import app.nyagro.telegram.TdException
 import app.nyagro.transfer.FileItem
+import app.nyagro.transfer.Downloader
 import app.nyagro.transfer.Phase
 import app.nyagro.transfer.SourceFile
 import app.nyagro.transfer.UploadItem
@@ -31,6 +33,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -344,6 +347,67 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     update(id) { it.copy(status = UploadStatus.Failed, note = e.message ?: "Upload failed.") }
                 } finally {
                     copy?.delete()
+                }
+            }
+        }
+    }
+
+    fun saveFile(hex: String, dest: Uri) {
+        val id = UUID.randomUUID().toString()
+        val item = _files.value.firstOrNull { it.id == hex }
+        _uploads.update { it + UploadItem(id, item?.name ?: "file", item?.size ?: 0, 0, UploadStatus.Queued, download = true) }
+        viewModelScope.launch {
+            uploadMutex.withLock {
+                val cr = app().contentResolver
+                try {
+                    val client = td ?: throw IllegalStateException("Not connected to Telegram.")
+                    val k = sessionKeys()
+                    val manifest = withContext(Dispatchers.IO) { manifestStore().load(hex, k) }
+                    update(id) { it.copy(totalBytes = manifest.plainSize, status = UploadStatus.Uploading) }
+                    val out = cr.openOutputStream(dest, "w") ?: throw IOException("Cannot write to that location.")
+                    out.buffered(1 shl 16).use { sink ->
+                        Downloader(client, k, prefs.storageChatId).download(manifest, sink) { done ->
+                            update(id) { it.copy(doneBytes = done) }
+                        }
+                    }
+                    update(id) { it.copy(doneBytes = it.totalBytes, status = UploadStatus.Done) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Never leave a half-written or unverified file behind.
+                    try { DocumentsContract.deleteDocument(cr, dest) } catch (_: Exception) {}
+                    val note = when (e) {
+                        is TdException -> ErrorText.friendly(e.code, e.message ?: "")
+                        is app.nyagro.crypto.CryptoException -> "The file could not be verified, so it was not saved."
+                        else -> e.message ?: "Save failed."
+                    }
+                    update(id) { it.copy(status = UploadStatus.Failed, note = note) }
+                }
+            }
+        }
+    }
+
+    fun deleteFile(hex: String) {
+        val id = UUID.randomUUID().toString()
+        viewModelScope.launch {
+            uploadMutex.withLock {
+                try {
+                    val client = td ?: throw IllegalStateException("Not connected to Telegram.")
+                    val store = manifestStore()
+                    val manifest = withContext(Dispatchers.IO) { store.load(hex, sessionKeys()) }
+                    val ids = manifest.chunks.map { it.messageId } + listOfNotNull(store.manifestMessageId(hex))
+                    val req = TdApi.DeleteMessages()
+                    req.chatId = prefs.storageChatId
+                    req.messageIds = ids.toLongArray()
+                    req.revoke = true
+                    client.call(req)
+                    store.delete(hex)
+                    refreshFiles()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val note = if (e is TdException) ErrorText.friendly(e.code, e.message ?: "") else e.message ?: "Delete failed."
+                    _uploads.update { it + UploadItem(id, "Delete failed", 0, 0, UploadStatus.Failed, note) }
                 }
             }
         }

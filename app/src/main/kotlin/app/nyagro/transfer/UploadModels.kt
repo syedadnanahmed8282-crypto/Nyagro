@@ -9,6 +9,7 @@ data class UploadItem(
     val doneBytes: Long,
     val status: UploadStatus,
     val note: String? = null,
+    val download: Boolean = false,
 )
 
 /** A finished file, as shown in the list. Built from the sealed manifest, so names exist only on this phone. */
