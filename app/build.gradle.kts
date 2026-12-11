@@ -5,9 +5,7 @@ plugins {
 }
 
 // TDLib is built by CI (ci/build-tdlib.sh) and copied in by ci/install-tdlib.sh.
-val hasTdlib = file("src/td/java/org/drinkless/tdlib/TdApi.java").exists()
-val requireTdlib = providers.gradleProperty("requireTdlib").orNull == "true" || System.getenv("CI") == "true"
-if (requireTdlib && !hasTdlib) {
+if (!file("src/td/java/org/drinkless/tdlib/TdApi.java").exists()) {
     throw GradleException("TDLib is not installed. Run ci/build-tdlib.sh and ci/install-tdlib.sh first (CI does this).")
 }
 
@@ -31,28 +29,15 @@ android {
     }
 
     sourceSets {
-        getByName("main") {
-            if (hasTdlib) {
-                java.srcDir("src/td/java")
-                kotlin.srcDir("src/tdlibReal/kotlin")
-            } else {
-                kotlin.srcDir("src/tdlibPending/kotlin")
-            }
-        }
+        getByName("main").java.srcDir("src/td/java")
     }
 
-    // Do not remove or modify these signingConfigs. They are necessary for building, installing,
-    // and updating Android apps in AI Studio.
+    // One fixed debug key, kept in the repo (it protects nothing), so every CI build is signed the same way
+    // and a new APK installs over the old one without uninstalling. Release signing is separate and not set here.
     signingConfigs {
-        create("release") {
-            val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
-            storeFile = file(keystorePath)
-            storePassword = System.getenv("STORE_PASSWORD")
-            keyAlias = "upload"
-            keyPassword = System.getenv("KEY_PASSWORD")
-        }
-        create("debugConfig") {
-            storeFile = file("${rootDir}/debug.keystore")
+        getByName("debug") {
+            storeFile = file("nyagro-debug.p12")
+            storeType = "pkcs12"
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
@@ -61,15 +46,14 @@ android {
 
     buildTypes {
         debug {
+            signingConfig = signingConfigs.getByName("debug")
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
-            signingConfig = signingConfigs.getByName("debugConfig")
         }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("release")
         }
     }
 
