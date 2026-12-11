@@ -26,6 +26,7 @@ import app.nyagro.transfer.FileItem
 import app.nyagro.transfer.Downloader
 import app.nyagro.transfer.Phase
 import app.nyagro.transfer.SourceFile
+import app.nyagro.transfer.TransferService
 import app.nyagro.transfer.UploadItem
 import app.nyagro.transfer.UploadStatus
 import app.nyagro.transfer.Uploader
@@ -33,6 +34,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -235,6 +238,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private val sources = HashMap<String, Uri>()
+
+    init {
+        // Keep the app process alive (with a notification) while a transfer runs, so leaving the app does not stop it.
+        viewModelScope.launch {
+            _uploads.map { list ->
+                val active = list.filter {
+                    it.status == UploadStatus.Queued || it.status == UploadStatus.Encrypting || it.status == UploadStatus.Uploading
+                }
+                if (active.isEmpty()) {
+                    null
+                } else {
+                    val total = active.sumOf { it.totalBytes }
+                    val done = active.sumOf { it.doneBytes }
+                    val percent = if (total > 0) (done * 100 / total).toInt().coerceIn(0, 100) else -1
+                    val text = if (active.size == 1) active[0].name else "${active.size} transfers"
+                    text to percent
+                }
+            }.distinctUntilChanged().collect { state ->
+                if (state == null) TransferService.stop(app()) else TransferService.show(app(), state.first, state.second)
+            }
+        }
+    }
+
+    fun retryUpload(id: String) {
+        val uri = sources[id] ?: return
+        _uploads.update { list -> list.filterNot { it.id == id } }
+        sources.remove(id)
+        upload(uri)
+    }
+
     // ---- files: upload and list ----
 
     private fun app(): Application = getApplication()
@@ -289,6 +323,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun upload(uri: Uri) {
         val id = UUID.randomUUID().toString()
+        sources[id] = uri
         val meta = try {
             readMeta(uri)
         } catch (e: Exception) {

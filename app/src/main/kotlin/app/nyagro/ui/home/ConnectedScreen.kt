@@ -1,6 +1,9 @@
 package app.nyagro.ui.home
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -26,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -69,9 +74,19 @@ fun ConnectedScreen(
     onRetry: () -> Unit,
     onPick: (Uri) -> Unit,
     onDismissUpload: (String) -> Unit,
+    onRetryUpload: (String) -> Unit,
     onSave: (String, Uri) -> Unit,
     onDelete: (String) -> Unit,
 ) {
+    val context = LocalContext.current
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
     var saving by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<FileItem?>(null) }
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri: Uri? ->
@@ -97,7 +112,7 @@ fun ConnectedScreen(
         PrimaryButton("Upload a file", onClick = { picker.launch(arrayOf("*/*")) }, enabled = channel == ChannelState.Ready)
         Spacer(Modifier.height(8.dp))
         Text(
-            "Each file is encrypted on this phone first. Keep the app open while a file uploads.",
+            "Each file is encrypted on this phone first. You can leave the app while a file transfers, but do not swipe it away from recent apps.",
             style = MaterialTheme.typography.bodyMedium,
             color = NyagroColors.Muted,
         )
@@ -105,7 +120,7 @@ fun ConnectedScreen(
         if (uploads.isNotEmpty()) {
             Spacer(Modifier.height(20.dp))
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                uploads.forEach { UploadCard(it, onDismissUpload) }
+                uploads.forEach { UploadCard(it, onDismissUpload, onRetryUpload) }
             }
         }
 
@@ -152,7 +167,7 @@ fun ConnectedScreen(
 }
 
 @Composable
-private fun UploadCard(item: UploadItem, onDismiss: (String) -> Unit) {
+private fun UploadCard(item: UploadItem, onDismiss: (String) -> Unit, onRetry: (String) -> Unit) {
     val fraction = if (item.totalBytes > 0) (item.doneBytes.toFloat() / item.totalBytes).coerceIn(0f, 1f) else 0f
     val active = item.status == UploadStatus.Encrypting || item.status == UploadStatus.Uploading
     Column(Modifier.fillMaxWidth().raised().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -172,6 +187,15 @@ private fun UploadCard(item: UploadItem, onDismiss: (String) -> Unit) {
                 )
             }
             if (item.status == UploadStatus.Done) DoneDot()
+            if (item.status == UploadStatus.Failed && !item.download && item.name != "Delete failed") {
+                Text(
+                    "Retry",
+                    color = NyagroColors.Sky600,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onRetry(item.id) }.padding(4.dp),
+                )
+            }
             if (item.status == UploadStatus.Done || item.status == UploadStatus.Failed) {
                 Spacer(Modifier.width(8.dp))
                 Text(
