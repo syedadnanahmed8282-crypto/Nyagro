@@ -45,7 +45,13 @@ class MainActivity : ComponentActivity() {
                 val channel by vm.channelState.collectAsState()
                 val uploads by vm.uploads.collectAsState()
                 val files by vm.files.collectAsState()
-                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.White)) {
+                // During the splash the window background (the sharp system splash mark) shows through.
+                Box(
+                    Modifier.fillMaxSize().background(
+                        if (vm.stage == Stage.Splash) androidx.compose.ui.graphics.Color.Transparent
+                        else androidx.compose.ui.graphics.Color.White,
+                    ),
+                ) {
                     AnimatedContent(
                         targetState = vm.stage,
                         transitionSpec = {
@@ -64,6 +70,7 @@ class MainActivity : ComponentActivity() {
                                 onCode = vm::submitCode,
                                 onPassword = vm::submitPassword,
                                 onEdit = vm::clearError,
+                                onChangeNumber = vm::changeNumber,
                             )
                             Stage.Recovery -> RecoveryKeyScreen(
                                 recoveryText = vm.recoveryText.orEmpty(),

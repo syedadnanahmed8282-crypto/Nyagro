@@ -29,6 +29,9 @@ import app.nyagro.transfer.UploadStatus
 import app.nyagro.transfer.Uploader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -73,6 +76,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val files: StateFlow<List<FileItem>> = _files.asStateFlow()
 
     private var td: TdClient? = null
+    private var authJob: Job? = null
+    private var errorJob: Job? = null
     private var keys: KeyHierarchy? = null
     private val uploadMutex = Mutex()
     private var pendingWrap: ByteArray? = null
@@ -99,6 +104,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         startTelegram()
     }
 
+    /** Back from the code or password step: close this Telegram session and start a fresh one at the phone step. */
+    fun changeNumber() {
+        val old = td ?: return
+        td = null
+        authJob?.cancel()
+        errorJob?.cancel()
+        _error.value = null
+        _auth.value = AuthState.Starting
+        viewModelScope.launch {
+            old.close()
+            // The new client must not open the database while the old one is still closing.
+            withTimeoutOrNull(10_000) { old.auth.first { it is AuthState.Closed } }
+            startTelegram()
+        }
+    }
+
     private fun ensureMasterKey() {
         if (vault.hasMasterKey()) return
         val keys = KeyHierarchy.generate()
@@ -120,13 +141,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         val client = TdClient(getApplication(), dbKey)
         td = client
-        viewModelScope.launch {
+        authJob = viewModelScope.launch {
             client.auth.collect { state ->
                 _auth.value = state
                 if (state is AuthState.Ready) onTelegramReady(client)
             }
         }
-        viewModelScope.launch { client.error.collect { _error.value = it } }
+        errorJob = viewModelScope.launch { client.error.collect { _error.value = it } }
         client.start()
     }
 

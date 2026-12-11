@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -70,7 +71,9 @@ fun LoginScreen(
     onCode: (String) -> Unit,
     onPassword: (String) -> Unit,
     onEdit: () -> Unit,
+    onChangeNumber: () -> Unit,
 ) {
+    BackHandler(enabled = auth is AuthState.CodeNeeded || auth is AuthState.PasswordNeeded) { onChangeNumber() }
     Column(
         Modifier
             .fillMaxSize()
@@ -108,6 +111,8 @@ fun LoginScreen(
                         error = error,
                         onEdit = onEdit,
                         onSubmit = onCode,
+                        backLabel = "Use a different number",
+                        onBack = onChangeNumber,
                     )
                     is AuthState.PasswordNeeded -> Step(
                         title = "Two-step password",
@@ -119,6 +124,8 @@ fun LoginScreen(
                         error = error,
                         onEdit = onEdit,
                         onSubmit = onPassword,
+                        backLabel = "Use a different number",
+                        onBack = onChangeNumber,
                     )
                     is AuthState.Unsupported -> Info(
                         "Not supported yet",
@@ -294,6 +301,8 @@ private fun Step(
     error: String?,
     onEdit: () -> Unit,
     onSubmit: (String) -> Unit,
+    backLabel: String? = null,
+    onBack: (() -> Unit)? = null,
 ) {
     var text by remember { mutableStateOf("") }
     val canSubmit = text.isNotBlank()
@@ -322,5 +331,20 @@ private fun Step(
         }
         Spacer(Modifier.height(20.dp))
         PrimaryButton(button, onClick = { onSubmit(text) }, enabled = canSubmit)
+        if (backLabel != null && onBack != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                backLabel,
+                color = NyagroColors.Sky600,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { onBack() }
+                    .padding(vertical = 14.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+        }
     }
 }
