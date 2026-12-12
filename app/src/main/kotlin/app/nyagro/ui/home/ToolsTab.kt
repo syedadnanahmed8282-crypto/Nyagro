@@ -29,7 +29,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,16 +44,16 @@ import app.nyagro.ui.components.PrimaryButton
 import app.nyagro.ui.theme.NyagroColors
 import app.nyagro.ui.theme.raised
 
-private enum class Tool { None, Notes, Music, Compress }
-
 private enum class Preset(val label: String, val hint: String, val side: Int, val quality: Int) {
     High("High", "2560 px, best quality", 2560, 85),
     Balanced("Balanced", "1920 px, good for most photos", 1920, 75),
     Small("Small", "1280 px, smallest size", 1280, 60),
 }
 
+/** One tool screen: "Notes", "Music" or "Compress". */
 @Composable
 fun ToolsTab(
+    tool: String,
     files: List<FileItem>,
     uploads: List<UploadItem>,
     storageReady: Boolean,
@@ -65,40 +64,13 @@ fun ToolsTab(
     onCompress: (List<Uri>, Int, Int) -> Unit,
     onDismissUpload: (String) -> Unit,
     onRetryUpload: (String) -> Unit,
+    onBack: () -> Unit,
 ) {
-    var tool by rememberSaveable { mutableStateOf(Tool.None.name) }
-    val current = Tool.valueOf(tool)
-    BackHandler(enabled = current != Tool.None) { tool = Tool.None.name }
-    when (current) {
-        Tool.None -> Menu(onOpen = { tool = it.name })
-        Tool.Notes -> Notes(files, storageReady, onReadNote, onSaveNote, onDeleteNote) { tool = Tool.None.name }
-        Tool.Music -> Music(files, onPlay) { tool = Tool.None.name }
-        Tool.Compress -> Compress(uploads, storageReady, onCompress, onDismissUpload, onRetryUpload) { tool = Tool.None.name }
-    }
-}
-
-@Composable
-private fun Menu(onOpen: (Tool) -> Unit) {
-    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp)) {
-        Spacer(Modifier.height(8.dp))
-        Text("Tools", style = MaterialTheme.typography.headlineLarge, color = NyagroColors.Ink)
-        Spacer(Modifier.height(16.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            ToolCard("Notes", "Private notes, encrypted like every other file.") { onOpen(Tool.Notes) }
-            ToolCard("Music", "Play the audio files you have stored.") { onOpen(Tool.Music) }
-            ToolCard("Compress photos", "Shrink photos on this phone, then store the smaller copies.") { onOpen(Tool.Compress) }
-        }
-    }
-}
-
-@Composable
-private fun ToolCard(title: String, body: String, onClick: () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().raised().clip(RoundedCornerShape(22.dp)).clickable { onClick() }.padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text(title, style = MaterialTheme.typography.titleMedium, color = NyagroColors.Ink)
-        Text(body, style = MaterialTheme.typography.bodyMedium, color = NyagroColors.Muted)
+    BackHandler { onBack() }
+    when (tool) {
+        "Notes" -> Notes(files, storageReady, onReadNote, onSaveNote, onDeleteNote, onBack)
+        "Music" -> Music(files, onPlay, onBack)
+        else -> Compress(uploads, storageReady, onCompress, onDismissUpload, onRetryUpload, onBack)
     }
 }
 

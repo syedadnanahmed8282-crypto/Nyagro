@@ -1,0 +1,339 @@
+package app.nyagro.ui.components
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.nyagro.ui.theme.NyagroColors
+
+enum class IconKind {
+    Home, Folder, FolderPlus, Image, Transfer, Settings, Upload, Download, File, Play, Music, Note,
+    Lock, Key, Shield, Search, Compress, More, Check, Back, Chevron, Sort, Trash, Close,
+}
+
+/** Line icons drawn with shapes, so no icon library is needed. The grid is 24 by 24. */
+@Composable
+fun NIcon(kind: IconKind, tint: Color, modifier: Modifier = Modifier.size(24.dp)) {
+    Canvas(modifier) {
+        val k = size.width / 24f
+        val sw = Stroke(width = 1.7f * k, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        fun line(a: Float, b: Float, c: Float, d: Float) {
+            drawLine(tint, Offset(a * k, b * k), Offset(c * k, d * k), strokeWidth = 1.7f * k, cap = StrokeCap.Round)
+        }
+        fun poly(vararg v: Float, close: Boolean = false) {
+            val p = Path()
+            p.moveTo(v[0] * k, v[1] * k)
+            var i = 2
+            while (i < v.size) {
+                p.lineTo(v[i] * k, v[i + 1] * k)
+                i += 2
+            }
+            if (close) p.close()
+            drawPath(p, tint, style = sw)
+        }
+        fun box(x: Float, y: Float, w: Float, h: Float, r: Float) {
+            drawRoundRect(tint, Offset(x * k, y * k), Size(w * k, h * k), CornerRadius(r * k), style = sw)
+        }
+        fun ring(cx: Float, cy: Float, r: Float) {
+            drawCircle(tint, r * k, Offset(cx * k, cy * k), style = sw)
+        }
+        fun dot(cx: Float, cy: Float, r: Float) {
+            drawCircle(tint, r * k, Offset(cx * k, cy * k), style = Fill)
+        }
+        fun folderShape() {
+            poly(3.5f, 8f, 3.5f, 18f, 5.5f, 19.5f, 18.5f, 19.5f, 20.5f, 18f, 20.5f, 9.5f, 19f, 8f, 11.5f, 8f, 9.5f, 5.5f, 5.5f, 5.5f, 3.5f, 7f, 3.5f, 8f)
+        }
+        when (kind) {
+            IconKind.Home -> {
+                poly(4f, 11.5f, 12f, 4.5f, 20f, 11.5f)
+                poly(6f, 10f, 6f, 19f, 18f, 19f, 18f, 10f)
+                poly(10f, 19f, 10f, 15f, 14f, 15f, 14f, 19f)
+            }
+            IconKind.Folder -> folderShape()
+            IconKind.FolderPlus -> {
+                folderShape()
+                line(12f, 11.5f, 12f, 16f)
+                line(9.8f, 13.8f, 14.2f, 13.8f)
+            }
+            IconKind.Image -> {
+                box(3.5f, 4.5f, 17f, 15f, 4f)
+                ring(9f, 10f, 1.6f)
+                poly(4.5f, 17f, 9f, 13f, 13f, 16.5f, 15.5f, 14f, 20f, 17.5f)
+            }
+            IconKind.Transfer -> {
+                ring(12f, 12f, 8.5f)
+                line(9f, 16f, 9f, 8f)
+                poly(6.5f, 10.5f, 9f, 8f, 11.5f, 10.5f)
+                line(15f, 8f, 15f, 16f)
+                poly(12.5f, 13.5f, 15f, 16f, 17.5f, 13.5f)
+            }
+            IconKind.Settings -> {
+                line(4f, 8f, 12.9f, 8f)
+                line(18.1f, 8f, 20f, 8f)
+                line(4f, 16f, 6f, 16f)
+                line(11.1f, 16f, 20f, 16f)
+                ring(15.5f, 8f, 2.6f)
+                ring(8.5f, 16f, 2.6f)
+            }
+            IconKind.Upload -> {
+                line(12f, 16.5f, 12f, 6f)
+                poly(8f, 10f, 12f, 6f, 16f, 10f)
+                line(5f, 19.5f, 19f, 19.5f)
+            }
+            IconKind.Download -> {
+                line(12f, 4f, 12f, 15f)
+                poly(8f, 11f, 12f, 15f, 16f, 11f)
+                line(5f, 19.5f, 19f, 19.5f)
+            }
+            IconKind.File -> {
+                poly(6f, 3.5f, 13.5f, 3.5f, 18f, 8f, 18f, 20.5f, 6f, 20.5f, close = true)
+                poly(13.5f, 3.5f, 13.5f, 8f, 18f, 8f)
+                line(9f, 13f, 15f, 13f)
+                line(9f, 16.5f, 13f, 16.5f)
+            }
+            IconKind.Play -> {
+                box(3.5f, 5f, 17f, 14f, 4f)
+                poly(10.5f, 9.2f, 15f, 12f, 10.5f, 14.8f, close = true)
+            }
+            IconKind.Music -> {
+                poly(9f, 17f, 9f, 6.5f, 18f, 4.5f, 18f, 15f)
+                ring(7f, 17f, 2f)
+                ring(16f, 15f, 2f)
+            }
+            IconKind.Note -> {
+                box(5f, 3.5f, 14f, 17f, 3f)
+                line(9f, 9f, 15f, 9f)
+                line(9f, 12.5f, 15f, 12.5f)
+                line(9f, 16f, 12.5f, 16f)
+            }
+            IconKind.Lock -> {
+                box(5f, 11f, 14f, 9f, 2.5f)
+                val p = Path()
+                p.moveTo(8f * k, 11f * k)
+                p.lineTo(8f * k, 8f * k)
+                p.cubicTo(8f * k, 3.5f * k, 16f * k, 3.5f * k, 16f * k, 8f * k)
+                p.lineTo(16f * k, 11f * k)
+                drawPath(p, tint, style = sw)
+            }
+            IconKind.Key -> {
+                ring(8f, 14f, 4f)
+                line(11f, 11f, 19f, 3f)
+                line(16f, 6f, 19f, 9f)
+            }
+            IconKind.Shield -> {
+                val p = Path()
+                p.moveTo(12f * k, 3.5f * k)
+                p.lineTo(19f * k, 6.3f * k)
+                p.lineTo(19f * k, 11.5f * k)
+                p.cubicTo(19f * k, 15.9f * k, 16.1f * k, 18.9f * k, 12f * k, 20.5f * k)
+                p.cubicTo(7.9f * k, 18.9f * k, 5f * k, 15.9f * k, 5f * k, 11.5f * k)
+                p.lineTo(5f * k, 6.3f * k)
+                p.close()
+                drawPath(p, tint, style = sw)
+            }
+            IconKind.Search -> {
+                ring(11f, 11f, 6.5f)
+                line(20f, 20f, 15.8f, 15.8f)
+            }
+            IconKind.Compress -> {
+                poly(5f, 9f, 9f, 9f, 9f, 5f)
+                poly(19f, 9f, 15f, 9f, 15f, 5f)
+                poly(5f, 15f, 9f, 15f, 9f, 19f)
+                poly(19f, 15f, 15f, 15f, 15f, 19f)
+            }
+            IconKind.More -> {
+                dot(12f, 5.5f, 1.5f)
+                dot(12f, 12f, 1.5f)
+                dot(12f, 18.5f, 1.5f)
+            }
+            IconKind.Check -> poly(5f, 12.5f, 9.5f, 17f, 19f, 7.5f)
+            IconKind.Back -> poly(14.5f, 6f, 8.5f, 12f, 14.5f, 18f)
+            IconKind.Chevron -> poly(9.5f, 6f, 15.5f, 12f, 9.5f, 18f)
+            IconKind.Sort -> {
+                line(4f, 7f, 20f, 7f)
+                line(7f, 12f, 17f, 12f)
+                line(10f, 17f, 14f, 17f)
+            }
+            IconKind.Trash -> {
+                line(5f, 7.5f, 19f, 7.5f)
+                poly(10f, 7.5f, 10f, 5.5f, 14f, 5.5f, 14f, 7.5f)
+                poly(7f, 8f, 7.8f, 19f, 9.3f, 20.4f, 14.7f, 20.4f, 16.2f, 19f, 17f, 8f)
+            }
+            IconKind.Close -> {
+                line(6f, 6f, 18f, 18f)
+                line(18f, 6f, 6f, 18f)
+            }
+        }
+    }
+}
+
+/** Colours for a kind of file. */
+data class TypeStyle(val icon: IconKind, val fg: Color, val bg: Color)
+
+fun typeStyle(mime: String): TypeStyle = when {
+    mime.startsWith("image/") -> TypeStyle(IconKind.Image, Color(0xFF0E7C8C), Color(0xFFDDF1F4))
+    mime.startsWith("video/") -> TypeStyle(IconKind.Play, Color(0xFF4457D8), Color(0xFFE6EAFF))
+    mime.startsWith("audio/") -> TypeStyle(IconKind.Music, Color(0xFF7A3FD1), Color(0xFFF0E8FC))
+    else -> TypeStyle(IconKind.File, NyagroColors.Sky600, NyagroColors.Sky100)
+}
+
+/** A rounded square holding one icon. */
+@Composable
+fun IconChip(kind: IconKind, fg: Color, bg: Color, size: Dp = 44.dp, iconSize: Dp = 22.dp, radius: Dp = 14.dp) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(radius)).background(bg), contentAlignment = Alignment.Center) {
+        NIcon(kind, fg, Modifier.size(iconSize))
+    }
+}
+
+/** The big page title with optional buttons on the right. */
+@Composable
+fun ScreenTitle(text: String, trailing: @Composable RowScope.() -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, style = MaterialTheme.typography.headlineLarge, color = NyagroColors.Ink, modifier = Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = trailing)
+    }
+}
+
+@Composable
+fun RoundIconButton(kind: IconKind, label: String, onClick: () -> Unit, tint: Color = NyagroColors.Ink) {
+    Box(
+        Modifier
+            .size(44.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(Color.White)
+            .border(1.dp, NyagroColors.Line, RoundedCornerShape(22.dp))
+            .clickable(onClickLabel = label) { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        NIcon(kind, tint, Modifier.size(22.dp))
+    }
+}
+
+/** Blue gradient button with an optional icon. */
+@Composable
+fun GradientButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: IconKind? = null, enabled: Boolean = true) {
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        modifier
+            .height(50.dp)
+            .clip(shape)
+            .background(
+                if (enabled) Brush.verticalGradient(listOf(Color(0xFF1B7BD8), Color(0xFF1260B8)))
+                else Brush.verticalGradient(listOf(Color(0xFFB7C4D3), Color(0xFFA5B4C5))),
+            )
+            .clickable(enabled = enabled) { onClick() },
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            NIcon(icon, Color.White, Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+    }
+}
+
+/** White button with a blue outline. */
+@Composable
+fun OutlineButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: IconKind? = null, enabled: Boolean = true) {
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        modifier
+            .height(50.dp)
+            .clip(shape)
+            .background(Color.White)
+            .border(1.dp, Color(0xFFD4E6F8), shape)
+            .clickable(enabled = enabled) { onClick() },
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val tint = if (enabled) NyagroColors.Sky600 else NyagroColors.NavInactive
+        if (icon != null) {
+            NIcon(icon, tint, Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(text, color = tint, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+    }
+}
+
+/** Small pill used for filters and tabs. */
+@Composable
+fun PillChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
+    Text(
+        label,
+        color = if (selected) NyagroColors.Sky600 else NyagroColors.Muted,
+        fontWeight = FontWeight.Bold,
+        fontSize = 13.sp,
+        modifier = Modifier
+            .clip(shape)
+            .background(if (selected) NyagroColors.Sky100 else Color.White, shape)
+            .border(1.dp, if (selected) Color.Transparent else Color(0xFFD4E6F8), shape)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClick() }
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    )
+}
+
+@Composable
+fun SectionLabel(text: String) {
+    Text(
+        text.uppercase(),
+        style = MaterialTheme.typography.labelSmall,
+        color = NyagroColors.Muted,
+        modifier = Modifier.padding(top = 18.dp, bottom = 8.dp, start = 2.dp),
+    )
+}
+
+/** On and off switch in the app's blue. */
+@Composable
+fun NSwitch(checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
+    val shape = RoundedCornerShape(15.dp)
+    Box(
+        Modifier
+            .width(48.dp)
+            .height(29.dp)
+            .clip(shape)
+            .background(
+                if (checked && enabled) Brush.verticalGradient(listOf(Color(0xFF2E90E8), Color(0xFF1573CF)))
+                else Brush.verticalGradient(listOf(Color(0xFFB7C4D3), Color(0xFFB7C4D3))),
+            )
+            .clickable(enabled = enabled) { onChange(!checked) }
+            .padding(3.dp),
+        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
+        Box(Modifier.size(23.dp).clip(RoundedCornerShape(12.dp)).background(Color.White))
+    }
+}

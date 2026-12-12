@@ -1,14 +1,21 @@
 package app.nyagro.ui.home
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -16,14 +23,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.Switch
-import androidx.compose.foundation.layout.Row
-import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -35,16 +40,15 @@ import app.nyagro.BuildConfig
 import app.nyagro.storage.ByteFormat
 import app.nyagro.telegram.ChannelState
 import app.nyagro.transfer.FileItem
-import app.nyagro.ui.components.PrimaryButton
+import app.nyagro.transfer.NOTE_MIME
+import app.nyagro.ui.components.IconChip
+import app.nyagro.ui.components.IconKind
+import app.nyagro.ui.components.NIcon
+import app.nyagro.ui.components.NSwitch
+import app.nyagro.ui.components.ScreenTitle
+import app.nyagro.ui.components.SectionLabel
+import app.nyagro.ui.components.GradientButton
 import app.nyagro.ui.theme.NyagroColors
-import app.nyagro.ui.theme.raised
-
-private enum class Status(val label: String, val color: Color) {
-    Done("DONE", NyagroColors.Ok),
-    Working("WORKING", NyagroColors.Sky600),
-    Pending("PENDING", NyagroColors.Warn),
-    Failed("FAILED", NyagroColors.Danger),
-}
 
 @Composable
 fun SettingsTab(
@@ -62,98 +66,116 @@ fun SettingsTab(
 ) {
     var confirmNew by remember { mutableStateOf(false) }
     var confirmKey by remember { mutableStateOf(false) }
+    val stored = remember(files) { files.filter { it.mime != NOTE_MIME } }
+    val ready = channel == ChannelState.Ready
+    val initials = remember(accountName) {
+        val p = accountName.trim().split(' ', '@').filter { it.isNotBlank() }
+        when {
+            p.isEmpty() -> "N"
+            p.size == 1 -> p[0].take(2).uppercase()
+            else -> (p[0].take(1) + p[1].take(1)).uppercase()
+        }
+    }
     Column(
-        Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
+        Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
-        Spacer(Modifier.height(8.dp))
-        Text("Settings", style = MaterialTheme.typography.headlineLarge, color = NyagroColors.Ink)
+        ScreenTitle("Settings")
         if (notice != null) {
-            Spacer(Modifier.height(16.dp))
-            Column(Modifier.fillMaxWidth().raised().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(notice, style = MaterialTheme.typography.bodyMedium, color = NyagroColors.Ink)
-                Text(
-                    "Dismiss", color = NyagroColors.Sky600, fontWeight = FontWeight.Bold, fontSize = 13.sp,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onDismissNotice() }.padding(4.dp),
-                )
-            }
+            Spacer(Modifier.height(10.dp))
+            NoticeCard(notice, onDismissNotice)
         }
-
-        Section("ACCOUNT")
-        Card("Telegram account", if (accountName.isBlank()) "Signed in." else "Signed in as $accountName.", Status.Done)
-
-        Section("STORAGE")
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Card(
-                "Your files",
-                if (files.isEmpty()) "No files yet." else "${files.size} file${if (files.size == 1) "" else "s"} · ${ByteFormat.size(files.sumOf { it.size })}",
-                Status.Done,
-            )
-            when (channel) {
-                ChannelState.Idle -> Card("Private storage channel", "Waiting to start.", Status.Pending)
-                ChannelState.Working -> Card("Private storage channel", "Checking your private channel in Telegram.", Status.Working)
-                ChannelState.Ready -> Card(
-                    "Private storage channel",
-                    "Ready. It is muted and archived in Telegram. Please do not delete it, your files live there.",
-                    Status.Done,
-                )
-                is ChannelState.Failed -> {
-                    Card("Private storage channel", channel.message, Status.Failed)
-                    PrimaryButton("Try again", onClick = onRetry)
-                    if (channel.missing) {
-                        Text(
-                            "Create new storage",
-                            color = NyagroColors.Danger,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { confirmNew = true }
-                                .padding(vertical = 14.dp),
-                            textAlign = TextAlign.Center,
-                        )
-                    }
+        Spacer(Modifier.height(12.dp))
+        Group {
+            Row(Modifier.fillMaxWidth().height(74.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(46.dp).clip(RoundedCornerShape(23.dp)).background(NyagroColors.Sky100), contentAlignment = Alignment.Center) {
+                    Text(initials, color = NyagroColors.Sky600, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
                 }
-            }
-        }
-
-        Section("SECURITY")
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Card(
-                "Encryption",
-                "Files are encrypted with AES-256 on this phone before they reach Telegram. The key never leaves your phone, and Telegram only sees random data.",
-                Status.Done,
-            )
-            Row(Modifier.fillMaxWidth().raised().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("App lock", style = MaterialTheme.typography.titleMedium, color = NyagroColors.Ink)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(if (accountName.isBlank()) "Telegram account" else accountName, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
                     Text(
-                        if (lockAvailable) "Ask for your phone's PIN, pattern or fingerprint when you come back to the app."
-                        else "Set a screen lock on your phone first, then you can turn this on.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = NyagroColors.Muted,
+                        when (channel) {
+                            ChannelState.Ready -> "Connected · private channel OK"
+                            ChannelState.Working -> "Checking your private channel"
+                            ChannelState.Idle -> "Getting ready"
+                            is ChannelState.Failed -> "Private channel needs attention"
+                        },
+                        color = if (channel is ChannelState.Failed) NyagroColors.Danger else NyagroColors.Sky600,
+                        fontWeight = FontWeight.Bold, fontSize = 12.sp,
                     )
                 }
-                Switch(checked = lockEnabled, onCheckedChange = onLockChange, enabled = lockAvailable)
-            }
-            Column(Modifier.fillMaxWidth().raised().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Recovery key", style = MaterialTheme.typography.titleMedium, color = NyagroColors.Ink)
-                Text(
-                    "Lost your recovery key, or want a fresh one? Make a new key. The old one stops working for restoring on a new phone.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = NyagroColors.Muted,
-                )
-                PrimaryButton("Create a new recovery key", onClick = { confirmKey = true }, enabled = channel == ChannelState.Ready)
             }
         }
 
-        Section("ABOUT")
-        Card("Nyagro ${BuildConfig.VERSION_NAME}", "A private, encrypted drive that keeps your files in your own Telegram channel.\nfrom Ahmed Rasel", Status.Done, showLabel = false)
-        Spacer(Modifier.height(24.dp))
+        SectionLabel("Security")
+        Group {
+            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconChip(IconKind.Shield, NyagroColors.Sky600, NyagroColors.Sky100, size = 32.dp, iconSize = 18.dp, radius = 11.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("App lock", color = NyagroColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text(
+                        if (lockAvailable) "Ask for your phone's PIN, pattern or fingerprint when you come back"
+                        else "Set a screen lock on your phone first",
+                        color = NyagroColors.Muted, fontSize = 12.sp,
+                    )
+                }
+                NSwitch(lockEnabled, onLockChange, enabled = lockAvailable)
+            }
+            Divider()
+            SettingRow(IconKind.Key, "Recovery key", "Create new", enabled = ready) { confirmKey = true }
+            Divider()
+            SettingRow(IconKind.Lock, "Encryption", "AES-256", enabled = false) { }
+        }
+        Text(
+            "Files are encrypted on this phone before they reach Telegram. The key never leaves your phone, and Telegram only sees random data.",
+            color = NyagroColors.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+        )
+
+        SectionLabel("Storage")
+        Group {
+            SettingRow(
+                IconKind.Folder, "Your files",
+                if (stored.isEmpty()) "None yet" else "${stored.size} · ${ByteFormat.size(stored.sumOf { it.size })}",
+                enabled = false,
+            ) { }
+            Divider()
+            SettingRow(
+                IconKind.Transfer, "Private channel",
+                when (channel) {
+                    ChannelState.Ready -> "Ready"
+                    ChannelState.Working -> "Checking"
+                    ChannelState.Idle -> "Waiting"
+                    is ChannelState.Failed -> "Problem"
+                },
+                enabled = false,
+            ) { }
+        }
+        if (channel is ChannelState.Failed) {
+            Spacer(Modifier.height(10.dp))
+            Text(channel.message, color = NyagroColors.Danger, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 4.dp))
+            Spacer(Modifier.height(10.dp))
+            GradientButton("Try again", onClick = onRetry, modifier = Modifier.fillMaxWidth())
+            if (channel.missing) {
+                Text(
+                    "Create new storage",
+                    color = NyagroColors.Danger, fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { confirmNew = true }.padding(vertical = 14.dp),
+                    textAlign = TextAlign.Center,
+                )
+            }
+        } else if (ready) {
+            Text(
+                "Your channel is muted and archived in Telegram. Please do not delete it, your files live there.",
+                color = NyagroColors.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+            )
+        }
+
+        SectionLabel("About")
+        Group {
+            SettingRow(IconKind.Shield, "Nyagro ${BuildConfig.VERSION_NAME}", "from Ahmed Rasel", enabled = false) { }
+        }
+        Spacer(Modifier.height(16.dp))
     }
 
     if (confirmNew) {
@@ -186,23 +208,29 @@ fun SettingsTab(
 }
 
 @Composable
-private fun Section(title: String) {
-    Spacer(Modifier.height(24.dp))
-    Text(title, style = MaterialTheme.typography.labelSmall, color = NyagroColors.Sky600)
-    Spacer(Modifier.height(8.dp))
+private fun Group(content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(Color.White).border(1.dp, NyagroColors.Line, shape).padding(horizontal = 16.dp),
+        content = content,
+    )
 }
 
 @Composable
-private fun Card(title: String, body: String, status: Status, showLabel: Boolean = true) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .raised()
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+private fun Divider() {
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFEEF4FA)))
+}
+
+@Composable
+private fun SettingRow(icon: IconKind, label: String, value: String, enabled: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(52.dp).then(if (enabled) Modifier.clickable { onClick() } else Modifier),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (showLabel) Text(status.label, style = MaterialTheme.typography.labelSmall, color = status.color)
-        Text(title, style = MaterialTheme.typography.titleMedium, color = NyagroColors.Ink)
-        Text(body, style = MaterialTheme.typography.bodyMedium, color = NyagroColors.Muted)
+        IconChip(icon, NyagroColors.Sky600, NyagroColors.Sky100, size = 32.dp, iconSize = 18.dp, radius = 11.dp)
+        Spacer(Modifier.width(12.dp))
+        Text(label, color = NyagroColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, modifier = Modifier.weight(1f))
+        Text(value, color = if (enabled) NyagroColors.Sky600 else NyagroColors.Muted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        if (enabled) NIcon(IconKind.Chevron, NyagroColors.NavInactive, Modifier.size(18.dp))
     }
 }

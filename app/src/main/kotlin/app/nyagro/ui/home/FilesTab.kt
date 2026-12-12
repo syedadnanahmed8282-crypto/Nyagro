@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +27,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -55,14 +55,22 @@ import app.nyagro.transfer.NOTE_MIME
 import app.nyagro.transfer.UploadItem
 import app.nyagro.transfer.UploadStatus
 import app.nyagro.ui.components.DoneDot
-import app.nyagro.ui.components.NyagroMark
-import app.nyagro.ui.components.PrimaryButton
+import app.nyagro.ui.components.GradientButton
+import app.nyagro.ui.components.IconChip
+import app.nyagro.ui.components.IconKind
+import app.nyagro.ui.components.NIcon
+import app.nyagro.ui.components.OutlineButton
+import app.nyagro.ui.components.PillChip
+import app.nyagro.ui.components.RoundIconButton
+import app.nyagro.ui.components.ScreenTitle
+import app.nyagro.ui.components.SectionLabel
+import app.nyagro.ui.components.typeStyle
 import app.nyagro.ui.theme.NyagroColors
 import app.nyagro.ui.theme.raised
 import java.text.DateFormat
 import java.util.Date
 
-private enum class Filter(val label: String) { All("All"), Images("Images"), Videos("Videos"), Audio("Audio"), Other("Other") }
+private enum class Filter(val label: String) { All("All"), Images("Photos"), Videos("Videos"), Audio("Audio"), Other("Other") }
 private enum class Sort(val label: String) { Newest("Newest"), Name("Name"), Size("Largest") }
 
 private fun FileItem.kind(): Filter = when {
@@ -95,7 +103,7 @@ fun NoticeCard(notice: String?, onDismiss: () -> Unit) {
     }
 }
 
-/** Upload, folders, search, and everything stored. */
+/** Folders, search, and everything stored. */
 @Composable
 fun FilesTab(
     storageReady: Boolean,
@@ -106,8 +114,7 @@ fun FilesTab(
     loadThumb: suspend (String) -> Bitmap?,
     onDismissNotice: () -> Unit,
     onPick: (Uri, String) -> Unit,
-    onDismissUpload: (String) -> Unit,
-    onRetryUpload: (String) -> Unit,
+    onOpenTransfers: () -> Unit,
     onCreateFolder: (String) -> Unit,
     onForgetFolder: (String) -> Unit,
     onMove: (String, String) -> Unit,
@@ -135,6 +142,8 @@ fun FilesTab(
     var moving by remember { mutableStateOf<FileItem?>(null) }
     var renaming by remember { mutableStateOf<FileItem?>(null) }
     var newFolder by remember { mutableStateOf(false) }
+    var searchOpen by remember { mutableStateOf(false) }
+    var sortMenu by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(Filter.All) }
     var sort by remember { mutableStateOf(Sort.Newest) }
@@ -166,52 +175,35 @@ fun FilesTab(
                 }
             }
     }
+    val active = uploads.filter { it.status == UploadStatus.Queued || it.status == UploadStatus.Encrypting || it.status == UploadStatus.Uploading }
 
     Column(
         Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(24.dp),
+            .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
-        NyagroMark(Modifier.size(44.dp))
-        Spacer(Modifier.height(20.dp))
-        Text("Your files", style = MaterialTheme.typography.headlineLarge, color = NyagroColors.Ink)
-        if (notice != null) {
-            Spacer(Modifier.height(12.dp))
-            NoticeCard(notice, onDismissNotice)
-        }
-        Spacer(Modifier.height(16.dp))
-        PrimaryButton(
-            if (path.isEmpty()) "Upload a file" else "Upload to ${path.substringAfterLast('/')}",
-            onClick = { picker.launch(arrayOf("*/*")) },
-            enabled = storageReady,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            if (storageReady) "Each file is encrypted on this phone first. You can leave the app while a file transfers, but do not swipe it away from recent apps."
-            else "Your storage is not ready yet. Open Settings to see why.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = NyagroColors.Muted,
-        )
-
-        if (uploads.isNotEmpty()) {
-            Spacer(Modifier.height(20.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                uploads.forEach { UploadCard(it, onDismissUpload, onRetryUpload) }
+        ScreenTitle("Files") {
+            RoundIconButton(IconKind.Search, "Search", { searchOpen = !searchOpen; if (!searchOpen) query = "" })
+            Box {
+                RoundIconButton(IconKind.Sort, "Sort", { sortMenu = true })
+                DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                    Sort.entries.forEach { s ->
+                        DropdownMenuItem(
+                            text = { Text(s.label, fontWeight = if (s == sort) FontWeight.Bold else FontWeight.Normal) },
+                            onClick = { sort = s; sortMenu = false },
+                        )
+                    }
+                }
             }
         }
-
-        Spacer(Modifier.height(24.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("STORED", style = MaterialTheme.typography.labelSmall, color = NyagroColors.Sky600, modifier = Modifier.weight(1f))
-            Text(
-                "New folder", color = NyagroColors.Sky600, fontWeight = FontWeight.Bold, fontSize = 13.sp,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { newFolder = true }.padding(6.dp),
-            )
+        if (notice != null) {
+            Spacer(Modifier.height(10.dp))
+            NoticeCard(notice, onDismissNotice)
         }
-        if (visibleFiles.isNotEmpty() || folders.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
+        if (searchOpen) {
+            Spacer(Modifier.height(10.dp))
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -220,36 +212,81 @@ fun FilesTab(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
             )
-            Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Filter.entries.forEach { f -> Chip(f.label, filter == f) { filter = f } }
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Sort", color = NyagroColors.Muted, fontSize = 13.sp)
-                Sort.entries.forEach { s -> Chip(s.label, sort == s) { sort = s } }
-            }
-        }
-        if (!searching) {
-            Spacer(Modifier.height(12.dp))
-            Breadcrumb(path) { path = it }
         }
         Spacer(Modifier.height(10.dp))
+        if (!searching) Breadcrumb(path) { path = it }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            GradientButton(
+                if (path.isEmpty()) "Upload" else "Upload here",
+                onClick = { picker.launch(arrayOf("*/*")) },
+                modifier = Modifier.weight(1f),
+                icon = IconKind.Upload,
+                enabled = storageReady,
+            )
+            OutlineButton("New folder", onClick = { newFolder = true }, modifier = Modifier.weight(1f), icon = IconKind.FolderPlus)
+        }
+        if (!storageReady) {
+            Spacer(Modifier.height(8.dp))
+            Text("Your storage is not ready yet. Open Settings to see why.", style = MaterialTheme.typography.bodyMedium, color = NyagroColors.Muted)
+        }
+        if (active.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            val total = active.sumOf { it.totalBytes }
+            val done = active.sumOf { it.doneBytes }
+            val pct = if (total > 0) (done * 100 / total).toInt().coerceIn(0, 100) else 0
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(NyagroColors.Sky100).clickable { onOpenTransfers() }.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        (if (active.size == 1) "1 transfer" else "${active.size} transfers") + " · $pct%",
+                        color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                    )
+                    Spacer(Modifier.height(7.dp))
+                    Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFFCFE4F8))) {
+                        Box(
+                            Modifier.fillMaxWidth(pct / 100f).height(5.dp).clip(RoundedCornerShape(3.dp))
+                                .background(Brush.horizontalGradient(listOf(NyagroColors.Sky400, NyagroColors.Sky600))),
+                        )
+                    }
+                }
+                NIcon(IconKind.Chevron, NyagroColors.Sky600, Modifier.size(20.dp))
+            }
+        }
+        if (visibleFiles.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Filter.entries.forEach { f -> PillChip(f.label, filter == f) { filter = f } }
+            }
+        }
         if (!searching && childFolders.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                childFolders.forEach { f ->
-                    val isEmptyLocal = f in emptyFolders && visibleFiles.none { it.folder == f || it.folder.startsWith("$f/") }
-                    FolderCard(f.substringAfterLast('/'), onOpen = { path = f }, onRemove = if (isEmptyLocal) ({ onForgetFolder(f) }) else null)
+            SectionLabel("Folders")
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                childFolders.chunked(2).forEach { pair ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        pair.forEach { f ->
+                            val count = visibleFiles.count { it.folder == f || it.folder.startsWith("$f/") }
+                            FolderCard(
+                                f.substringAfterLast('/'), count,
+                                onOpen = { path = f },
+                                onRemove = if (count == 0 && f in emptyFolders) ({ onForgetFolder(f) }) else null,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
                 }
             }
-            Spacer(Modifier.height(10.dp))
         }
+        SectionLabel(if (searching) "Results" else "Files")
         when {
-            visibleFiles.isEmpty() && childFolders.isEmpty() -> Text("Nothing here yet.", style = MaterialTheme.typography.bodyMedium, color = NyagroColors.Muted)
+            visibleFiles.isEmpty() && childFolders.isEmpty() -> Text("Nothing here yet. Tap Upload to add your first file.", style = MaterialTheme.typography.bodyMedium, color = NyagroColors.Muted)
             shown.isEmpty() -> Text(if (searching) "No files match." else "No files in this folder.", style = MaterialTheme.typography.bodyMedium, color = NyagroColors.Muted)
-            else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            else -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 shown.forEach { f ->
-                    FileCard(
+                    FileRow(
                         f, loadThumb,
                         onOpen = when {
                             f.mime.startsWith("image/") -> ({ onOpenImage(f.id) })
@@ -264,7 +301,7 @@ fun FilesTab(
                 }
             }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(16.dp))
     }
 
     deleting?.let { f ->
@@ -331,59 +368,44 @@ fun FilesTab(
 @Composable
 private fun Breadcrumb(path: String, onGo: (String) -> Unit) {
     val parts = if (path.isEmpty()) emptyList() else path.split('/')
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            "Home", color = if (parts.isEmpty()) NyagroColors.Ink else NyagroColors.Sky600, fontWeight = FontWeight.Bold, fontSize = 14.sp,
-            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onGo("") }.padding(4.dp),
-        )
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        PillChip("All files", parts.isEmpty()) { onGo("") }
         parts.forEachIndexed { i, p ->
-            Text(" / ", color = NyagroColors.Muted, fontSize = 14.sp)
+            NIcon(IconKind.Chevron, NyagroColors.NavInactive, Modifier.size(16.dp))
             val target = parts.take(i + 1).joinToString("/")
-            Text(
-                p, color = if (i == parts.lastIndex) NyagroColors.Ink else NyagroColors.Sky600, fontWeight = FontWeight.Bold, fontSize = 14.sp,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onGo(target) }.padding(4.dp),
-            )
+            PillChip(p, i == parts.lastIndex) { onGo(target) }
         }
     }
 }
 
 @Composable
-private fun FolderCard(name: String, onOpen: () -> Unit, onRemove: (() -> Unit)?) {
-    Row(
-        Modifier.fillMaxWidth().raised().clip(RoundedCornerShape(22.dp)).clickable { onOpen() }.padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(NyagroColors.Sky100), contentAlignment = Alignment.Center) {
-            Text("DIR", color = NyagroColors.Sky600, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
-        }
-        Spacer(Modifier.width(12.dp))
-        Text(name, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, modifier = Modifier.weight(1f))
-        if (onRemove != null) {
-            Text(
-                "Remove", color = NyagroColors.Danger, fontWeight = FontWeight.Bold, fontSize = 13.sp,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onRemove() }.padding(8.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(50)
-    Text(
-        label,
-        color = if (selected) Color.White else NyagroColors.Sky600,
-        fontWeight = FontWeight.Bold,
-        fontSize = 13.sp,
-        modifier = Modifier
+private fun FolderCard(name: String, count: Int, onOpen: () -> Unit, onRemove: (() -> Unit)?, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(22.dp)
+    Column(
+        modifier
+            .height(92.dp)
             .clip(shape)
-            .then(
-                if (selected) Modifier.background(Brush.verticalGradient(listOf(NyagroColors.ButtonTop, NyagroColors.ButtonBottom)), shape)
-                else Modifier.background(NyagroColors.Sky100, shape).border(1.dp, NyagroColors.Line, shape),
-            )
-            .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 7.dp),
-    )
+            .background(Color.White)
+            .border(1.dp, NyagroColors.Line, shape)
+            .clickable { onOpen() }
+            .padding(14.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconChip(IconKind.Folder, NyagroColors.Sky600, NyagroColors.Sky100, size = 32.dp, iconSize = 19.dp, radius = 11.dp)
+            Spacer(Modifier.weight(1f))
+            if (onRemove != null) {
+                Text(
+                    "Remove", color = NyagroColors.Danger, fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onRemove() }.padding(4.dp),
+                )
+            }
+        }
+        Column {
+            Text(name, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
+            Text(if (count == 1) "1 file" else "$count files", color = NyagroColors.Muted, fontSize = 12.sp)
+        }
+    }
 }
 
 @Composable
@@ -436,8 +458,9 @@ fun UploadCard(item: UploadItem, onDismiss: (String) -> Unit, onRetry: (String) 
     }
 }
 
+/** One stored file: preview or type icon, name, size and date, and a menu. */
 @Composable
-private fun FileCard(
+fun FileRow(
     file: FileItem,
     loadThumb: suspend (String) -> Bitmap?,
     onOpen: (() -> Unit)?,
@@ -446,36 +469,35 @@ private fun FileCard(
     onRename: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val tag = file.name.substringAfterLast('.', "").uppercase().take(3).ifEmpty { "FILE" }
+    val style = typeStyle(file.mime)
     val date = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(file.createdAtMillis))
     var menu by remember { mutableStateOf(false) }
     Row(
         Modifier
             .fillMaxWidth()
-            .raised()
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(16.dp))
             .then(if (onOpen != null) Modifier.clickable { onOpen() } else Modifier)
-            .padding(14.dp),
+            .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ThumbImage(
-            file.id, file.hasThumb, tag, loadThumb,
-            Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(NyagroColors.Sky100),
-        )
+        if (file.hasThumb) {
+            ThumbImage(
+                file.id, true, "", loadThumb,
+                Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(style.bg),
+            )
+        } else {
+            IconChip(style.icon, style.fg, style.bg)
+        }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(file.name, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
-            Text(
-                "${ByteFormat.size(file.size)} · $date" + if (file.mime.startsWith("video/") || file.mime.startsWith("audio/")) " · tap to play" else if (file.mime.startsWith("image/")) " · tap to view" else "",
-                color = NyagroColors.Muted,
-                fontSize = 12.sp,
-            )
+            Text("${ByteFormat.size(file.size)} · $date", color = NyagroColors.Muted, fontSize = 12.sp)
         }
         Box {
-            Text(
-                "⋯", color = NyagroColors.Sky600, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { menu = true }.padding(horizontal = 10.dp, vertical = 2.dp),
-            )
+            Box(
+                Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).clickable { menu = true },
+                contentAlignment = Alignment.Center,
+            ) { NIcon(IconKind.More, NyagroColors.NavInactive, Modifier.size(20.dp)) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text("Save to phone") }, onClick = { menu = false; onSave() })
                 DropdownMenuItem(text = { Text("Move") }, onClick = { menu = false; onMove() })
