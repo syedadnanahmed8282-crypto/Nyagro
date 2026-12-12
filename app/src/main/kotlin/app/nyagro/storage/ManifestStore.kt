@@ -18,6 +18,17 @@ class ManifestStore(private val dir: File) {
         return sealed
     }
 
+    /**
+     * Stores a sealed manifest that was downloaded from the channel. It is opened with [keys] first, so a blob
+     * that is damaged, foreign or sealed with another key is rejected and nothing is written.
+     */
+    fun importSealed(hex: String, sealed: ByteArray, keys: KeyHierarchy): FileManifest {
+        val m = FileManifest.decode(keys.openMetadata(context(hex), sealed))
+        if (m.fileIdHex != hex) throw CryptoException("manifest belongs to another file")
+        write(File(dir, hex + EXT), sealed)
+        return m
+    }
+
     fun readSealed(hex: String): ByteArray = File(dir, hex + EXT).readBytes()
 
     fun load(hex: String, keys: KeyHierarchy): FileManifest {

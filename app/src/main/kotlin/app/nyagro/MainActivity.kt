@@ -24,6 +24,7 @@ import app.nyagro.ui.login.LoginScreen
 import app.nyagro.ui.onboarding.OnboardingScreen
 import app.nyagro.ui.permission.PermissionScreen
 import app.nyagro.ui.setup.RecoveryKeyScreen
+import app.nyagro.ui.restore.RestoreScreen
 import app.nyagro.ui.splash.SplashScreen
 import app.nyagro.ui.theme.NyagroTheme
 
@@ -72,6 +73,16 @@ class MainActivity : ComponentActivity() {
                                 onEdit = vm::clearError,
                                 onChangeNumber = vm::changeNumber,
                             )
+                            Stage.Restore -> {
+                                val restoreState by vm.restore.collectAsState()
+                                RestoreScreen(
+                                    state = restoreState,
+                                    onSubmit = vm::restoreWithKey,
+                                    onRetry = vm::retryRestoreFiles,
+                                    onStartFresh = vm::startFresh,
+                                    onEdit = vm::clearRestoreError,
+                                )
+                            }
                             Stage.Recovery -> RecoveryKeyScreen(
                                 recoveryText = vm.recoveryText.orEmpty(),
                                 onConfirm = vm::confirmRecoverySaved,

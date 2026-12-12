@@ -23,6 +23,9 @@ import app.nyagro.telegram.StorageChannel
 import app.nyagro.telegram.TdClient
 import app.nyagro.telegram.TdException
 import app.nyagro.transfer.FileItem
+import app.nyagro.crypto.InvalidRecoveryKeyException
+import app.nyagro.telegram.Restorer
+import app.nyagro.ui.restore.RestoreState
 import app.nyagro.transfer.Downloader
 import app.nyagro.transfer.Phase
 import app.nyagro.transfer.SourceFile
@@ -50,7 +53,7 @@ import java.io.IOException
 import java.util.UUID
 import org.drinkless.tdlib.TdApi
 
-enum class Stage { Splash, Onboarding, Login, Recovery, Permission, Home }
+enum class Stage { Splash, Onboarding, Login, Restore, Recovery, Permission, Home }
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val vault = LocalKeyVault(app)
@@ -80,6 +83,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _files = MutableStateFlow<List<FileItem>>(emptyList())
     val files: StateFlow<List<FileItem>> = _files.asStateFlow()
+
+    private val _restore = MutableStateFlow<RestoreState>(RestoreState.AskKey())
+    val restore: StateFlow<RestoreState> = _restore.asStateFlow()
+    private var pendingRestore: Restorer.Candidate? = null
 
     private var td: TdClient? = null
     private var authJob: Job? = null
@@ -139,7 +146,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _auth.value = AuthState.MissingApiKeys
             return
         }
-        val master = vault.load() ?: return
+        // After a recovery the database keeps the secret it was created with (see LocalKeyVault.hasDbSeed).
+        val master = vault.loadDbSeed() ?: vault.load() ?: return
         val dbKey = try {
             Hkdf.derive(master, null, "nyagro/v1/tdlib-db".toByteArray(), 32)
         } finally {
@@ -171,12 +179,118 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (prefs.recoveryConfirmed) {
             proceedAfterRecovery()
         } else {
+            // A new phone: look for storage this Telegram account already has before making a new one.
+            val existing = try {
+                Restorer(client).findHeader()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            if (existing != null) {
+                pendingRestore = existing
+                _restore.value = RestoreState.AskKey()
+                stage = Stage.Restore
+                return
+            }
             try {
                 prepareRecovery()
                 stage = Stage.Recovery
             } catch (e: Exception) {
                 _auth.value = AuthState.Unsupported("recovery key: ${e.message}")
             }
+        }
+    }
+
+    // ---- restore on a new phone ----
+
+    fun clearRestoreError() {
+        if (_restore.value is RestoreState.AskKey) _restore.value = RestoreState.AskKey()
+    }
+
+    fun restoreWithKey(text: String) {
+        val candidate = pendingRestore ?: return
+        if (_restore.value is RestoreState.Reading) return
+        viewModelScope.launch {
+            val recovered = try {
+                val rk = RecoveryKey.parse(text)
+                try {
+                    KeyHierarchy.recoverFromWrapped(rk, candidate.wrappedMaster)
+                } finally {
+                    rk.wipe()
+                }
+            } catch (e: InvalidRecoveryKeyException) {
+                _restore.value = RestoreState.AskKey("That recovery key is not valid. Please check it for typing mistakes.")
+                return@launch
+            } catch (e: app.nyagro.crypto.CryptoException) {
+                _restore.value = RestoreState.AskKey("This recovery key does not match the storage in your account.")
+                return@launch
+            }
+            _restore.value = RestoreState.Reading(0)
+            try {
+                // The Telegram database was encrypted with a key made from the master key this phone had until now.
+                // Keep that secret as the database seed before the master key is replaced.
+                if (!vault.hasDbSeed()) {
+                    vault.load()?.let { old ->
+                        vault.storeDbSeed(old)
+                        old.fill(0)
+                    }
+                }
+                val master = recovered.masterKeyBytes()
+                vault.store(master)
+                master.fill(0)
+                vault.storeRecoveryWrap(candidate.wrappedMaster)
+                keys?.wipe()
+                keys = null
+                prefs.storageChatId = candidate.chatId
+                prefs.storageHeaderMessageId = candidate.headerMessageId
+                prefs.storageHeaderPinned = true
+                prefs.storageQuietDone = false
+            } catch (e: Exception) {
+                _restore.value = RestoreState.Failed(e.message ?: "Could not store the key on this phone.")
+                return@launch
+            } finally {
+                recovered.wipe()
+            }
+            importRestoredFiles()
+        }
+    }
+
+    fun retryRestoreFiles() {
+        if (pendingRestore == null || _restore.value is RestoreState.Reading) return
+        _restore.value = RestoreState.Reading(0)
+        viewModelScope.launch { importRestoredFiles() }
+    }
+
+    private suspend fun importRestoredFiles() {
+        val client = td
+        val candidate = pendingRestore
+        if (client == null || candidate == null) return
+        try {
+            Restorer(client).importManifests(candidate.chatId, sessionKeys(), manifestStore()) { n ->
+                _restore.value = RestoreState.Reading(n)
+            }
+            prefs.recoveryConfirmed = true
+            pendingRestore = null
+            refreshFiles()
+            proceedAfterRecovery()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: TdException) {
+            _restore.value = RestoreState.Failed(ErrorText.friendly(e.code, e.message ?: ""))
+        } catch (e: Exception) {
+            _restore.value = RestoreState.Failed(e.message ?: "Could not read your files.")
+        }
+    }
+
+    /** No recovery key: leave the old channel locked and start with new, empty storage. */
+    fun startFresh() {
+        pendingRestore = null
+        try {
+            prepareRecovery()
+            stage = Stage.Recovery
+        } catch (e: Exception) {
+            _auth.value = AuthState.Unsupported("recovery key: ${e.message}")
         }
     }
 

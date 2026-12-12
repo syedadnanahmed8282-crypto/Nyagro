@@ -123,4 +123,28 @@ class StorageTest {
         assertEquals(300, ErrorText.retryAfterSeconds("FLOOD_WAIT_300"))
         assertNull(ErrorText.retryAfterSeconds("PHONE_NUMBER_INVALID"))
     }
+
+    @Test fun importSealedRestoresOnAFreshStore() {
+        val keys = KeyHierarchy.generate()
+        val m = sample(keys)
+        val a = ManifestStore(tmp())
+        val sealed = a.save(m, keys)
+        val b = ManifestStore(tmp())
+        val got = b.importSealed(m.fileIdHex, sealed, keys)
+        assertEquals(m.name, got.name)
+        assertEquals(1, b.list(keys).size)
+        assertEquals(m.plainSize, b.load(m.fileIdHex, keys).plainSize)
+    }
+
+    @Test fun importSealedRejectsWrongKeyWrongNameAndDamage() {
+        val keys = KeyHierarchy.generate()
+        val m = sample(keys)
+        val sealed = ManifestStore(tmp()).save(m, keys)
+        val b = ManifestStore(tmp())
+        rejected { b.importSealed(m.fileIdHex, sealed, KeyHierarchy.generate()) }
+        rejected { b.importSealed("00".repeat(16), sealed, keys) }
+        val damaged = sealed.copyOf().also { it[it.size - 1] = (it[it.size - 1].toInt() xor 1).toByte() }
+        rejected { b.importSealed(m.fileIdHex, damaged, keys) }
+        assertEquals(0, b.list(keys).size)
+    }
 }

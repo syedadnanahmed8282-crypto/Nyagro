@@ -18,22 +18,37 @@ class LocalKeyVault(context: Context) {
     private val dir: File = context.applicationContext.filesDir
     private val masterFile = File(dir, "master.key.enc")
     private val recoveryWrapFile = File(dir, "master.recovery.wrap")
+    private val dbSeedFile = File(dir, "tdlib.seed.enc")
 
     fun hasMasterKey(): Boolean = masterFile.isFile
 
-    fun store(masterKey: ByteArray) {
+    fun store(masterKey: ByteArray) = seal(masterFile, masterKey)
+
+    /** Returns null when nothing is stored. Throws if the Keystore key is gone or the file was altered. */
+    fun load(): ByteArray? = unseal(masterFile)
+
+    /**
+     * The secret the local Telegram database key is derived from. Normally absent, and then the master key is used.
+     * It is set when a recovery replaces the master key, so the already-encrypted Telegram database stays readable.
+     */
+    fun hasDbSeed(): Boolean = dbSeedFile.isFile
+
+    fun storeDbSeed(seed: ByteArray) = seal(dbSeedFile, seed)
+
+    fun loadDbSeed(): ByteArray? = unseal(dbSeedFile)
+
+    private fun seal(target: File, secret: ByteArray) {
         val c = Cipher.getInstance(TRANSFORM)
         c.init(Cipher.ENCRYPT_MODE, wrappingKey())
         c.updateAAD(AAD)
         val iv = c.iv
-        val ct = c.doFinal(masterKey)
-        writeAtomically(masterFile, byteArrayOf(FORMAT, iv.size.toByte()) + iv + ct)
+        val ct = c.doFinal(secret)
+        writeAtomically(target, byteArrayOf(FORMAT, iv.size.toByte()) + iv + ct)
     }
 
-    /** Returns null when nothing is stored. Throws if the Keystore key is gone or the file was altered. */
-    fun load(): ByteArray? {
-        if (!masterFile.isFile) return null
-        val data = masterFile.readBytes()
+    private fun unseal(source: File): ByteArray? {
+        if (!source.isFile) return null
+        val data = source.readBytes()
         require(data.size > 2 && data[0] == FORMAT) { "unknown vault format" }
         val ivLen = data[1].toInt() and 0xFF
         val c = Cipher.getInstance(TRANSFORM)
@@ -50,6 +65,7 @@ class LocalKeyVault(context: Context) {
     fun clear() {
         masterFile.delete()
         recoveryWrapFile.delete()
+        dbSeedFile.delete()
         val ks = KeyStore.getInstance(PROVIDER).apply { load(null) }
         if (ks.containsAlias(ALIAS)) ks.deleteEntry(ALIAS)
     }
