@@ -952,7 +952,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var lockEnabled by mutableStateOf(prefs.lockEnabled)
         private set
 
-    fun setLockEnabled(on: Boolean) {
+    fun changeLock(on: Boolean) {
         prefs.lockEnabled = on
         lockEnabled = on
     }

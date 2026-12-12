@@ -126,7 +126,7 @@ class MainActivity : ComponentActivity() {
                                     lockEnabled = vm.lockEnabled,
                                     lockAvailable = deviceSecure(),
                                     loadThumb = vm::loadThumb,
-                                    onLockChange = { on -> lockedState.value = false; vm.setLockEnabled(on) },
+                                    onLockChange = { on -> lockedState.value = false; vm.changeLock(on) },
                                     onCreateFolder = vm::createFolder,
                                     onForgetFolder = vm::forgetEmptyFolder,
                                     onMove = vm::moveFile,
