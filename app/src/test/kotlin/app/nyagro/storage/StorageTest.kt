@@ -147,4 +147,46 @@ class StorageTest {
         rejected { b.importSealed(m.fileIdHex, damaged, keys) }
         assertEquals(0, b.list(keys).size)
     }
+
+    @Test fun version2KeepsFolderAndThumbnail() {
+        val m = sample(KeyHierarchy.generate()).with(name = "b.jpg", folder = "Trips/2024 ✓", thumbMessageId = 77)
+        val back = FileManifest.decode(m.encode())
+        assertEquals("Trips/2024 ✓", back.folder)
+        assertEquals(77L, back.thumbMessageId)
+        assertEquals("b.jpg", back.name)
+        assertEquals(m.chunks, back.chunks)
+        assertArrayEquals(m.wrappedKey, back.wrappedKey)
+        assertArrayEquals(m.sha256, back.sha256)
+    }
+
+    @Test fun version1ManifestsStillOpen() {
+        val m = sample(KeyHierarchy.generate())
+        val v2 = m.encode()
+        // Version 1 is version 2 without the folder block (4 bytes, empty) and the thumbnail id (8 bytes).
+        val v1 = v2.copyOf(v2.size - 12)
+        v1[4] = 1
+        val back = FileManifest.decode(v1)
+        assertEquals("", back.folder)
+        assertEquals(0L, back.thumbMessageId)
+        assertEquals(m.name, back.name)
+        assertEquals(m.chunks, back.chunks)
+        assertTrue(back.isComplete())
+    }
+
+    @Test fun renameKeepsEverythingElse() {
+        val m = sample(KeyHierarchy.generate())
+        val r = m.with(name = "new name.txt")
+        assertEquals("new name.txt", r.name)
+        assertEquals(m.fileIdHex, r.fileIdHex)
+        assertEquals(m.plainSize, r.plainSize)
+    }
+
+    @Test fun thumbStoreRoundtrip() {
+        val t = ThumbStore(tmp())
+        assertNull(t.get("abc"))
+        t.put("abc", byteArrayOf(1, 2, 3))
+        assertArrayEquals(byteArrayOf(1, 2, 3), t.get("abc"))
+        t.delete("abc")
+        assertNull(t.get("abc"))
+    }
 }

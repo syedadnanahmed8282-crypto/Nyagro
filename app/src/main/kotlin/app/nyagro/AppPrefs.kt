@@ -33,4 +33,13 @@ class AppPrefs(context: Context) {
     var storageQuietDone: Boolean
         get() = sp.getBoolean("storage_quiet_done", false)
         set(v) = sp.edit().putBoolean("storage_quiet_done", v).apply()
+
+    var lockEnabled: Boolean
+        get() = sp.getBoolean("lock_enabled", false)
+        set(v) = sp.edit().putBoolean("lock_enabled", v).apply()
+
+    /** Folders the person made that hold no file yet. They live on this phone only. */
+    var emptyFolders: Set<String>
+        get() = sp.getStringSet("empty_folders", emptySet())?.toSet() ?: emptySet()
+        set(v) = sp.edit().putStringSet("empty_folders", v).apply()
 }

@@ -16,6 +16,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Switch
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +56,9 @@ fun SettingsTab(
     onRetry: () -> Unit,
     onNewStorage: () -> Unit,
     onNewRecoveryKey: () -> Unit,
+    lockEnabled: Boolean,
+    lockAvailable: Boolean,
+    onLockChange: (Boolean) -> Unit,
 ) {
     var confirmNew by remember { mutableStateOf(false) }
     var confirmKey by remember { mutableStateOf(false) }
@@ -122,6 +128,18 @@ fun SettingsTab(
                 "Files are encrypted with AES-256 on this phone before they reach Telegram. The key never leaves your phone, and Telegram only sees random data.",
                 Status.Done,
             )
+            Row(Modifier.fillMaxWidth().raised().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("App lock", style = MaterialTheme.typography.titleMedium, color = NyagroColors.Ink)
+                    Text(
+                        if (lockAvailable) "Ask for your phone's PIN, pattern or fingerprint when you come back to the app."
+                        else "Set a screen lock on your phone first, then you can turn this on.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = NyagroColors.Muted,
+                    )
+                }
+                Switch(checked = lockEnabled, onCheckedChange = onLockChange, enabled = lockAvailable)
+            }
             Column(Modifier.fillMaxWidth().raised().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Recovery key", style = MaterialTheme.typography.titleMedium, color = NyagroColors.Ink)
                 Text(

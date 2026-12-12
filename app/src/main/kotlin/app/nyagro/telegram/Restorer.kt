@@ -68,6 +68,7 @@ class Restorer(private val td: TdClient) {
         var found = 0
         var from = 0L
         var emptyRetries = 0
+        val seen = HashSet<String>()
         while (true) {
             val req = TdApi.GetChatHistory()
             req.chatId = chatId
@@ -91,7 +92,10 @@ class Restorer(private val td: TdClient) {
                 if (!name.endsWith(MANIFEST_SUFFIX)) continue
                 val hex = name.removeSuffix(MANIFEST_SUFFIX)
                 if (hex.length != 32 || !hex.all { it in '0'..'9' || it in 'a'..'f' }) continue
+                // History is newest first. A moved or renamed file has several manifests; only the newest counts.
+                if (hex in seen) continue
                 if (importOne(msg.id, doc.document, hex, keys, store)) {
+                    seen += hex
                     found++
                     onFound(found)
                 }

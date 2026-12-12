@@ -26,6 +26,15 @@ import app.nyagro.transfer.FileItem
 import app.nyagro.crypto.InvalidRecoveryKeyException
 import app.nyagro.telegram.ChannelMissingException
 import app.nyagro.ui.home.ViewerState
+import app.nyagro.media.Thumbnails
+import app.nyagro.storage.ThumbStore
+import app.nyagro.transfer.fetchDocument
+import app.nyagro.transfer.NOTE_MIME
+import app.nyagro.ui.home.PlayState
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import java.io.ByteArrayInputStream
+import java.io.FileOutputStream
 import android.graphics.BitmapFactory
 import java.io.ByteArrayOutputStream
 import app.nyagro.telegram.Restorer
@@ -544,9 +553,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private val sources = HashMap<String, Uri>()
+    private val sources = HashMap<String, Pair<Uri, String>>()
 
     init {
+        clearPlayDir()
         // Keep the app process alive (with a notification) while a transfer runs, so leaving the app does not stop it.
         viewModelScope.launch {
             _uploads.map { list ->
@@ -569,10 +579,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun retryUpload(id: String) {
-        val uri = sources[id] ?: return
+        val (uri, folder) = sources[id] ?: return
         _uploads.update { list -> list.filterNot { it.id == id } }
         sources.remove(id)
-        upload(uri)
+        upload(uri, folder)
     }
 
     // ---- files: upload and list ----
@@ -595,7 +605,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 _files.value = manifestStore().list(sessionKeys())
                     .sortedByDescending { it.createdAtMillis }
-                    .map { FileItem(it.fileIdHex, it.name, it.mime, it.plainSize, it.createdAtMillis, it.chunks.size) }
+                    .map { FileItem(it.fileIdHex, it.name, it.mime, it.plainSize, it.createdAtMillis, it.chunks.size, it.folder, it.thumbMessageId != 0L) }
             } catch (e: Exception) {
                 // The list stays as it was; uploads and status cards report real problems.
             }
@@ -627,9 +637,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _uploads.update { list -> list.filterNot { it.id == id && (it.status == UploadStatus.Done || it.status == UploadStatus.Failed) } }
     }
 
-    fun upload(uri: Uri) {
+    fun upload(uri: Uri, folder: String = "") {
         val id = UUID.randomUUID().toString()
-        sources[id] = uri
+        sources[id] = uri to folder
         val meta = try {
             readMeta(uri)
         } catch (e: Exception) {
@@ -646,12 +656,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             uploadMutex.withLock {
                 var copy: File? = null
                 try {
-                    val client = td ?: throw IllegalStateException("Not connected to Telegram.")
-                    if (_channel.value != ChannelState.Ready) throw IllegalStateException("The storage channel is not ready yet.")
+                    val client = requireReady()
                     val cr = app().contentResolver
+                    val thumb = withContext(Dispatchers.IO) { Thumbnails.make(app(), uri, meta.mime) }
                     val source: SourceFile
                     if (meta.size > 0) {
-                        source = SourceFile(meta.name, meta.mime, meta.size) {
+                        source = SourceFile(meta.name, meta.mime, meta.size, thumb, folder) {
                             cr.openInputStream(uri) ?: throw IOException("Cannot open the file.")
                         }
                     } else {
@@ -660,37 +670,291 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         copy = tmp
                         cr.openInputStream(uri)?.use { input -> tmp.outputStream().use { input.copyTo(it) } }
                             ?: throw IOException("Cannot open the file.")
-                        source = SourceFile(meta.name, meta.mime, tmp.length()) { tmp.inputStream() }
+                        source = SourceFile(meta.name, meta.mime, tmp.length(), thumb, folder) { tmp.inputStream() }
                         update(id) { it.copy(totalBytes = tmp.length()) }
                     }
-                    val uploader = Uploader(
-                        td = client,
-                        keys = sessionKeys(),
-                        store = manifestStore(),
-                        workDir = File(app().cacheDir, "upload"),
-                        chatId = prefs.storageChatId,
-                    )
-                    uploader.upload(source) { done, phase, _, _ ->
-                        update(id) {
-                            it.copy(
-                                doneBytes = done,
-                                status = if (phase == Phase.Uploading) UploadStatus.Uploading else UploadStatus.Encrypting,
-                            )
-                        }
-                    }
-                    update(id) { it.copy(doneBytes = it.totalBytes, status = UploadStatus.Done) }
-                    refreshFiles()
+                    runUpload(id, client, source, thumb)
                 } catch (e: CancellationException) {
                     throw e
-                } catch (e: TdException) {
-                    update(id) { it.copy(status = UploadStatus.Failed, note = ErrorText.friendly(e.code, e.message ?: "")) }
                 } catch (e: Exception) {
-                    update(id) { it.copy(status = UploadStatus.Failed, note = e.message ?: "Upload failed.") }
+                    failItem(id, e)
                 } finally {
                     copy?.delete()
                 }
             }
         }
+    }
+
+    private fun requireReady(): TdClient {
+        val client = td ?: throw IllegalStateException("Not connected to Telegram.")
+        if (_channel.value != ChannelState.Ready) throw IllegalStateException("The storage channel is not ready yet.")
+        return client
+    }
+
+    private fun failItem(id: String, e: Exception) {
+        val note = when (e) {
+            is TdException -> ErrorText.friendly(e.code, e.message ?: "")
+            else -> e.message ?: "Upload failed."
+        }
+        update(id) { it.copy(status = UploadStatus.Failed, note = note) }
+    }
+
+    private fun uploader(client: TdClient) = Uploader(
+        td = client,
+        keys = sessionKeys(),
+        store = manifestStore(),
+        workDir = File(app().cacheDir, "upload"),
+        chatId = prefs.storageChatId,
+    )
+
+    private fun thumbStore() = ThumbStore(File(app().noBackupFilesDir, "thumbs"))
+
+    /** Runs one upload and keeps the preview locally. The caller holds the transfer lock. */
+    private suspend fun runUpload(id: String, client: TdClient, source: SourceFile, thumb: ByteArray?): app.nyagro.storage.FileManifest {
+        val manifest = uploader(client).upload(source) { done, phase, _, _ ->
+            update(id) {
+                it.copy(doneBytes = done, status = if (phase == Phase.Uploading) UploadStatus.Uploading else UploadStatus.Encrypting)
+            }
+        }
+        if (thumb != null) {
+            try {
+                val hex = manifest.fileIdHex
+                thumbStore().put(hex, sessionKeys().sealMetadata(ThumbStore.context(hex), thumb))
+            } catch (_: Exception) {
+            }
+        }
+        update(id) { it.copy(doneBytes = it.totalBytes, status = UploadStatus.Done) }
+        refreshFiles()
+        return manifest
+    }
+
+    // ---- folders, rename, move ----
+
+    private val _folders = MutableStateFlow(prefs.emptyFolders)
+    /** Folders made on this phone that hold no file yet. */
+    val emptyFolders: StateFlow<Set<String>> = _folders.asStateFlow()
+
+    fun cleanFolder(raw: String): String =
+        raw.split('/').map { part -> part.filter { !it.isISOControl() }.trim() }.filter { it.isNotEmpty() }.take(6).joinToString("/").take(120)
+
+    fun createFolder(raw: String) {
+        val path = cleanFolder(raw)
+        if (path.isEmpty()) return
+        _folders.value = _folders.value + path
+        prefs.emptyFolders = _folders.value
+    }
+
+    fun forgetEmptyFolder(path: String) {
+        _folders.value = _folders.value - path
+        prefs.emptyFolders = _folders.value
+    }
+
+    fun moveFile(hex: String, folderRaw: String) = changeManifest(hex, folder = cleanFolder(folderRaw))
+
+    fun renameFile(hex: String, newName: String) {
+        val name = newName.filter { !it.isISOControl() }.trim().take(200)
+        if (name.isNotEmpty()) changeManifest(hex, name = name)
+    }
+
+    private fun changeManifest(hex: String, name: String? = null, folder: String? = null) {
+        viewModelScope.launch {
+            uploadMutex.withLock {
+                try {
+                    val client = requireReady()
+                    val k = sessionKeys()
+                    val m = withContext(Dispatchers.IO) { manifestStore().load(hex, k) }
+                    uploader(client).replaceManifest(m.with(name = name ?: m.name, folder = folder ?: m.folder))
+                    refreshFiles()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: TdException) {
+                    _notice.value = "Could not update the file: " + ErrorText.friendly(e.code, e.message ?: "")
+                } catch (e: Exception) {
+                    _notice.value = "Could not update the file: " + (e.message ?: "unknown error")
+                }
+            }
+        }
+    }
+
+    // ---- previews ----
+
+    private val thumbCache = android.util.LruCache<String, android.graphics.Bitmap>(120)
+    private val thumbSlots = Semaphore(3)
+
+    /** The preview of a file as a bitmap, from memory, this phone, or Telegram. Null when there is none. */
+    suspend fun loadThumb(hex: String): android.graphics.Bitmap? {
+        thumbCache.get(hex)?.let { return it }
+        return try {
+            thumbSlots.withPermit {
+                withContext(Dispatchers.IO) {
+                    val k = sessionKeys()
+                    var sealed = thumbStore().get(hex)
+                    if (sealed == null) {
+                        val m = manifestStore().load(hex, k)
+                        val client = td
+                        if (m.thumbMessageId == 0L || client == null) return@withContext null
+                        sealed = client.fetchDocument(prefs.storageChatId, m.thumbMessageId)
+                        thumbStore().put(hex, sealed)
+                    }
+                    val plain = k.openMetadata(ThumbStore.context(hex), sealed)
+                    Thumbnails.decodeBytes(plain)?.also { thumbCache.put(hex, it) }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    // ---- notes ----
+
+    suspend fun readNote(hex: String): String? {
+        val client = td ?: return null
+        return try {
+            val k = sessionKeys()
+            val m = withContext(Dispatchers.IO) { manifestStore().load(hex, k) }
+            if (m.plainSize > MAX_NOTE_BYTES) return null
+            val sink = ByteArrayOutputStream(m.plainSize.toInt().coerceAtLeast(16))
+            Downloader(client, k, prefs.storageChatId).download(m, sink) { }
+            String(sink.toByteArray(), Charsets.UTF_8)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Saves a note as a new encrypted file, then removes the previous version. Nothing is lost if it fails. */
+    fun saveNote(oldHex: String?, title: String, body: String) {
+        val name = title.filter { !it.isISOControl() }.trim().ifEmpty { "Untitled" }.take(120)
+        val bytes = body.toByteArray(Charsets.UTF_8)
+        val id = UUID.randomUUID().toString()
+        _uploads.update { it + UploadItem(id, name, bytes.size.toLong(), 0, UploadStatus.Queued) }
+        viewModelScope.launch {
+            uploadMutex.withLock {
+                try {
+                    val client = requireReady()
+                    runUpload(id, client, SourceFile(name, NOTE_MIME, bytes.size.toLong()) { ByteArrayInputStream(bytes) }, null)
+                    if (oldHex != null) deleteInternal(client, oldHex)
+                    _uploads.update { list -> list.filterNot { it.id == id } }
+                    refreshFiles()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    failItem(id, e)
+                }
+            }
+        }
+    }
+
+    // ---- compress ----
+
+    /** Re-encodes pictures as smaller JPEGs and uploads them into the "Compressed" folder. */
+    fun compressImages(uris: List<Uri>, maxSide: Int, quality: Int) {
+        viewModelScope.launch {
+            for (uri in uris) {
+                val id = UUID.randomUUID().toString()
+                val meta = try { readMeta(uri) } catch (e: Exception) { null }
+                val base = (meta?.name ?: "image").substringBeforeLast('.')
+                _uploads.update { it + UploadItem(id, "$base.jpg", 0, 0, UploadStatus.Queued) }
+                uploadMutex.withLock {
+                    try {
+                        val client = requireReady()
+                        val bytes = withContext(Dispatchers.IO) { Thumbnails.compress(app(), uri, maxSide, quality) }
+                            ?: throw IOException("This file is not a picture that can be compressed.")
+                        val thumb = withContext(Dispatchers.IO) { Thumbnails.decodeBytes(bytes)?.let { b ->
+                            val s = 360f / maxOf(b.width, b.height)
+                            val small = if (s < 1f) android.graphics.Bitmap.createScaledBitmap(b, (b.width * s).toInt().coerceAtLeast(1), (b.height * s).toInt().coerceAtLeast(1), true) else b
+                            ByteArrayOutputStream().also { small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+                        } }
+                        update(id) { it.copy(totalBytes = bytes.size.toLong()) }
+                        runUpload(id, client, SourceFile("$base.jpg", "image/jpeg", bytes.size.toLong(), thumb, "Compressed") { ByteArrayInputStream(bytes) }, thumb)
+                        val before = meta?.size ?: 0L
+                        if (before > 0) update(id) { it.copy(note = "was ${app.nyagro.storage.ByteFormat.size(before)}") }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        failItem(id, e)
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- video and audio ----
+
+    private val _player = MutableStateFlow<PlayState?>(null)
+    val player: StateFlow<PlayState?> = _player.asStateFlow()
+    private var playJob: Job? = null
+
+    private fun playDir() = File(app().noBackupFilesDir, "play")
+
+    private fun clearPlayDir() {
+        try {
+            playDir().listFiles()?.forEach { it.delete() }
+        } catch (_: Exception) {
+        }
+    }
+
+    /** Decrypts the whole file into a private temporary file, then plays it. The file is removed when playback closes. */
+    fun play(hex: String) {
+        val item = _files.value.firstOrNull { it.id == hex } ?: return
+        val video = item.mime.startsWith("video/")
+        if (!video && !item.mime.startsWith("audio/")) return
+        playJob?.cancel()
+        clearPlayDir()
+        _player.value = PlayState.Loading(item.name, 0)
+        playJob = viewModelScope.launch {
+            var target: File? = null
+            try {
+                if (item.size > MAX_PLAY_BYTES) throw IOException("This file is too large to play here. Use Save instead.")
+                val client = td ?: throw IllegalStateException("Not connected to Telegram.")
+                val k = sessionKeys()
+                val manifest = withContext(Dispatchers.IO) { manifestStore().load(hex, k) }
+                val ext = item.name.substringAfterLast('.', if (video) "mp4" else "m4a").take(5).filter { it.isLetterOrDigit() }.ifEmpty { "bin" }
+                val file = File(playDir().also { it.mkdirs() }, "$hex.$ext")
+                target = file
+                var lastPct = -1
+                FileOutputStream(file).buffered(1 shl 16).use { out ->
+                    Downloader(client, k, prefs.storageChatId).download(manifest, out) { done ->
+                        val pct = if (item.size > 0) (done * 100 / item.size).toInt() else 0
+                        if (pct != lastPct) {
+                            lastPct = pct
+                            _player.value = PlayState.Loading(item.name, pct)
+                        }
+                    }
+                }
+                _player.value = PlayState.Ready(item.name, file.absolutePath, video, hex)
+            } catch (e: CancellationException) {
+                target?.delete()
+                throw e
+            } catch (e: Exception) {
+                target?.delete()
+                val msg = when (e) {
+                    is TdException -> ErrorText.friendly(e.code, e.message ?: "")
+                    is app.nyagro.crypto.CryptoException -> "The file could not be verified, so it is not played."
+                    else -> e.message ?: "Could not play this file."
+                }
+                _player.value = PlayState.Error(item.name, msg)
+            }
+        }
+    }
+
+    fun stopPlayback() {
+        playJob?.cancel()
+        _player.value = null
+        clearPlayDir()
+    }
+
+    // ---- app lock ----
+
+    var lockEnabled by mutableStateOf(prefs.lockEnabled)
+        private set
+
+    fun setLockEnabled(on: Boolean) {
+        prefs.lockEnabled = on
+        lockEnabled = on
     }
 
     fun saveFile(hex: String, dest: Uri) {
@@ -734,15 +998,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             uploadMutex.withLock {
                 try {
                     val client = td ?: throw IllegalStateException("Not connected to Telegram.")
-                    val store = manifestStore()
-                    val manifest = withContext(Dispatchers.IO) { store.load(hex, sessionKeys()) }
-                    val ids = manifest.chunks.map { it.messageId } + listOfNotNull(store.manifestMessageId(hex))
-                    val req = TdApi.DeleteMessages()
-                    req.chatId = prefs.storageChatId
-                    req.messageIds = ids.toLongArray()
-                    req.revoke = true
-                    client.call(req)
-                    store.delete(hex)
+                    deleteInternal(client, hex)
                     refreshFiles()
                 } catch (e: CancellationException) {
                     throw e
@@ -752,6 +1008,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
+    }
+
+    private suspend fun deleteInternal(client: TdClient, hex: String) {
+        val store = manifestStore()
+        val manifest = withContext(Dispatchers.IO) { store.load(hex, sessionKeys()) }
+        val ids = manifest.chunks.map { it.messageId } +
+            listOfNotNull(store.manifestMessageId(hex), manifest.thumbMessageId.takeIf { it != 0L })
+        val req = TdApi.DeleteMessages()
+        req.chatId = prefs.storageChatId
+        req.messageIds = ids.toLongArray()
+        req.revoke = true
+        client.call(req)
+        store.delete(hex)
+        thumbStore().delete(hex)
+        thumbCache.remove(hex)
     }
 
     // ---- login input ----
@@ -769,5 +1040,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private companion object {
         const val MAX_PREVIEW_BYTES = 30L * 1024 * 1024
         const val MAX_PREVIEW_SIDE = 2400
+        const val MAX_NOTE_BYTES = 1L * 1024 * 1024
+        const val MAX_PLAY_BYTES = 800L * 1024 * 1024
     }
 }

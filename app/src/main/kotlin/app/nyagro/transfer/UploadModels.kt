@@ -20,4 +20,9 @@ data class FileItem(
     val size: Long,
     val createdAtMillis: Long,
     val parts: Int,
+    val folder: String = "",
+    val hasThumb: Boolean = false,
 )
+
+/** Notes are stored as ordinary encrypted files with this type, so they sync and restore like everything else. */
+const val NOTE_MIME = "text/x-nyagro-note"

@@ -7,6 +7,7 @@ import app.nyagro.crypto.KeyHierarchy
 import app.nyagro.storage.ChunkRef
 import app.nyagro.storage.FileManifest
 import app.nyagro.storage.ManifestStore
+import app.nyagro.storage.ThumbStore
 import app.nyagro.telegram.ErrorText
 import app.nyagro.telegram.TdClient
 import app.nyagro.telegram.TdException
@@ -26,7 +27,15 @@ import java.security.SecureRandom
 import kotlin.math.min
 
 /** What to upload. [size] must be the exact number of bytes [open] will deliver. */
-class SourceFile(val name: String, val mime: String, val size: Long, val open: () -> InputStream)
+class SourceFile(
+    val name: String,
+    val mime: String,
+    val size: Long,
+    /** A small JPEG preview, or null. It is sealed before it is sent. */
+    val thumbnail: ByteArray? = null,
+    val folder: String = "",
+    val open: () -> InputStream,
+)
 
 enum class Phase { Encrypting, Uploading, Finishing }
 
@@ -59,6 +68,7 @@ class Uploader(
         val hex = FileManifest.hex(fileId)
         var done = 0L
         var manifestSaved = false
+        var thumbMessageId = 0L
         try {
             source.open().use { raw ->
                 val input = DigestInputStream(BufferedInputStream(raw, 1 shl 16), digest)
@@ -79,6 +89,16 @@ class Uploader(
                 }
             }
             onProgress(done, Phase.Finishing, layout.chunkCount, layout.chunkCount)
+            source.thumbnail?.let { thumb ->
+                val sealedThumb = keys.sealMetadata(ThumbStore.context(hex), thumb)
+                val thumbFile = File(workDir, "$hex.thumb.bin")
+                try {
+                    thumbFile.writeBytes(sealedThumb)
+                    thumbMessageId = withRetry { td.sendAndAwait(chatId, document(thumbFile), CHUNK_TIMEOUT_MS) }.id
+                } finally {
+                    thumbFile.delete()
+                }
+            }
             val manifest = FileManifest(
                 fileId = fileId,
                 name = source.name,
@@ -92,6 +112,8 @@ class Uploader(
                 wrappedKey = keys.wrapFileKey(fileId, KEY_VERSION, dek),
                 sha256 = digest.digest(),
                 chunks = refs.toList(),
+                folder = source.folder,
+                thumbMessageId = thumbMessageId,
             )
             val sealed = store.save(manifest, keys)
             manifestSaved = true
@@ -107,12 +129,34 @@ class Uploader(
         } catch (e: Throwable) {
             withContext(NonCancellable) {
                 if (manifestSaved) store.delete(hex)
-                deleteMessages(refs.map { it.messageId })
+                deleteMessages(refs.map { it.messageId } + listOfNotNull(thumbMessageId.takeIf { it != 0L }))
             }
             throw e
         } finally {
             dek.fill(0)
         }
+    }
+
+    /**
+     * Stores a changed manifest (new name or folder): sends the new sealed copy first and only then removes the
+     * old one, so a valid manifest is always in the channel. Returns the saved manifest.
+     */
+    suspend fun replaceManifest(updated: FileManifest): FileManifest = withContext(Dispatchers.IO) {
+        workDir.mkdirs()
+        val hex = updated.fileIdHex
+        val oldMessage = store.manifestMessageId(hex)
+        val sealed = keys.sealMetadata("manifest:$hex".toByteArray(), updated.encode())
+        val file = File(workDir, "$hex.manifest.bin")
+        val sentId = try {
+            file.writeBytes(sealed)
+            withRetry { td.sendAndAwait(chatId, document(file), CHUNK_TIMEOUT_MS) }.id
+        } finally {
+            file.delete()
+        }
+        store.save(updated, keys)
+        store.saveManifestMessageId(hex, sentId)
+        if (oldMessage != null && oldMessage != sentId) deleteMessages(listOf(oldMessage))
+        updated
     }
 
     private fun document(file: File): TdApi.InputMessageDocument {

@@ -28,6 +28,10 @@ class FileManifest(
     val wrappedKey: ByteArray,
     val sha256: ByteArray,
     val chunks: List<ChunkRef>,
+    /** Folder path like "Trips/2024"; empty means the top level. Added in manifest version 2. */
+    val folder: String = "",
+    /** Message id of the sealed thumbnail document, or 0 when the file has none. Added in version 2. */
+    val thumbMessageId: Long = 0L,
 ) {
     init {
         require(fileId.size == 16 && noncePrefix.size == 4 && sha256.size == 32) { "bad manifest field sizes" }
@@ -36,6 +40,13 @@ class FileManifest(
     val fileIdHex: String get() = hex(fileId)
     fun layout() = FrameLayout(plainSize, frameSize, framesPerChunk)
     fun isComplete(): Boolean = chunks.map { it.index }.toSet() == (0 until layout().chunkCount).toSet()
+
+    /** A copy with a new name, folder or thumbnail; the key, chunks and checksum stay exactly the same. */
+    fun with(name: String = this.name, folder: String = this.folder, thumbMessageId: Long = this.thumbMessageId) =
+        FileManifest(
+            fileId, name, mime, plainSize, createdAtMillis, keyVersion, noncePrefix, frameSize, framesPerChunk,
+            wrappedKey, sha256, chunks, folder, thumbMessageId,
+        )
 
     fun encode(): ByteArray {
         val bos = ByteArrayOutputStream()
@@ -59,13 +70,16 @@ class FileManifest(
                 o.writeLong(c.messageId)
                 o.writeLong(c.cipherSize)
             }
+            block(o, folder.toByteArray(Charsets.UTF_8))
+            o.writeLong(thumbMessageId)
         }
         return bos.toByteArray()
     }
 
     companion object {
         private const val MAGIC = 0x4E594D46 // "NYMF"
-        private const val VERSION = 1
+        private const val VERSION = 2
+        private const val VERSION_1 = 1
         private const val MAX_BLOCK = 64 * 1024
         private const val MAX_CHUNKS = 1_000_000
 
@@ -73,7 +87,8 @@ class FileManifest(
             try {
                 DataInputStream(ByteArrayInputStream(bytes)).use { i ->
                     if (i.readInt() != MAGIC) throw CryptoException("not a manifest")
-                    if (i.readUnsignedByte() != VERSION) throw CryptoException("unsupported manifest version")
+                    val version = i.readUnsignedByte()
+                    if (version != VERSION && version != VERSION_1) throw CryptoException("unsupported manifest version")
                     val fileId = ByteArray(16).also { i.readFully(it) }
                     val keyVersion = i.readInt()
                     val prefix = ByteArray(4).also { i.readFully(it) }
@@ -89,8 +104,14 @@ class FileManifest(
                     if (n < 0 || n > MAX_CHUNKS) throw CryptoException("bad chunk count")
                     val chunks = ArrayList<ChunkRef>(n)
                     repeat(n) { chunks += ChunkRef(i.readInt(), i.readLong(), i.readLong()) }
+                    var folder = ""
+                    var thumb = 0L
+                    if (version >= VERSION) {
+                        folder = String(readBlock(i), Charsets.UTF_8)
+                        thumb = i.readLong()
+                    }
                     if (i.available() != 0) throw CryptoException("trailing bytes in manifest")
-                    return FileManifest(fileId, name, mime, plainSize, created, keyVersion, prefix, frameSize, perChunk, wrapped, sha, chunks)
+                    return FileManifest(fileId, name, mime, plainSize, created, keyVersion, prefix, frameSize, perChunk, wrapped, sha, chunks, folder, thumb)
                 }
             } catch (e: IOException) {
                 throw CryptoException("manifest damaged", e)

@@ -1,6 +1,23 @@
 package app.nyagro
 
+import android.app.KeyguardManager
 import android.graphics.Color
+import android.os.SystemClock
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Alignment
+import app.nyagro.ui.components.NyagroMark
+import app.nyagro.ui.components.PrimaryButton
+import app.nyagro.ui.theme.NyagroColors
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -55,6 +72,7 @@ class MainActivity : ComponentActivity() {
                         else androidx.compose.ui.graphics.Color.White,
                     ),
                 ) {
+                    val locked = vm.lockEnabled && lockedState.value && vm.stage == Stage.Home
                     AnimatedContent(
                         targetState = vm.stage,
                         transitionSpec = {
@@ -93,6 +111,8 @@ class MainActivity : ComponentActivity() {
                             Stage.Home -> {
                                 val notice by vm.notice.collectAsState()
                                 val viewer by vm.viewer.collectAsState()
+                                val player by vm.player.collectAsState()
+                                val folders by vm.emptyFolders.collectAsState()
                                 HomeShell(
                                     accountName = name.orEmpty(),
                                     channel = channel,
@@ -100,6 +120,21 @@ class MainActivity : ComponentActivity() {
                                     files = files,
                                     notice = notice,
                                     viewer = viewer,
+                                    player = player,
+                                    emptyFolders = folders,
+                                    lockEnabled = vm.lockEnabled,
+                                    lockAvailable = deviceSecure(),
+                                    loadThumb = vm::loadThumb,
+                                    onLockChange = { on -> lockedState.value = false; vm.setLockEnabled(on) },
+                                    onCreateFolder = vm::createFolder,
+                                    onForgetFolder = vm::forgetEmptyFolder,
+                                    onMove = vm::moveFile,
+                                    onRename = vm::renameFile,
+                                    onPlay = vm::play,
+                                    onClosePlayer = vm::stopPlayback,
+                                    onReadNote = vm::readNote,
+                                    onSaveNote = vm::saveNote,
+                                    onCompress = vm::compressImages,
                                     onDismissNotice = vm::dismissNotice,
                                     onRetry = vm::setupChannel,
                                     onNewStorage = vm::createNewStorage,
@@ -115,8 +150,71 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                    if (locked) LockScreen(onUnlock = ::askUnlock)
                 }
             }
         }
+    }
+
+    private val lockedState = mutableStateOf(false)
+    private var stoppedAt = 0L
+
+    private val unlockLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        unlocking = false
+        if (r.resultCode == RESULT_OK) lockedState.value = false
+    }
+    private var unlocking = false
+
+    private fun deviceSecure(): Boolean =
+        (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isDeviceSecure
+
+    private fun askUnlock() {
+        val km = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
+        if (!km.isDeviceSecure) {
+            // The phone's lock was removed since the switch was turned on, so there is nothing to ask for.
+            lockedState.value = false
+            return
+        }
+        @Suppress("DEPRECATION")
+        val intent = km.createConfirmDeviceCredentialIntent("Nyagro", "Unlock your private files")
+        if (intent != null) {
+            unlocking = true
+            unlockLauncher.launch(intent)
+        } else {
+            lockedState.value = false
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        stoppedAt = SystemClock.elapsedRealtime()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val coldStart = stoppedAt == 0L
+        if (vm.lockEnabled && !unlocking && (coldStart || SystemClock.elapsedRealtime() - stoppedAt > LOCK_AFTER_MS)) {
+            lockedState.value = true
+            askUnlock()
+        }
+    }
+
+    private companion object {
+        const val LOCK_AFTER_MS = 30_000L
+    }
+}
+
+@Composable
+private fun LockScreen(onUnlock: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.White).padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        NyagroMark(Modifier.size(72.dp))
+        Spacer(Modifier.height(24.dp))
+        Text("Nyagro is locked", style = MaterialTheme.typography.headlineMedium, color = NyagroColors.Ink)
+        Spacer(Modifier.height(24.dp))
+        PrimaryButton("Unlock", onClick = onUnlock)
     }
 }
