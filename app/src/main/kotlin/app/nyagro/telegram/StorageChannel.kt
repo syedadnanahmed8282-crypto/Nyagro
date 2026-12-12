@@ -7,8 +7,12 @@ sealed interface ChannelState {
     data object Idle : ChannelState
     data object Working : ChannelState
     data object Ready : ChannelState
-    data class Failed(val message: String) : ChannelState
+    /** [missing] is true only when Telegram definitely says the channel is not there. */
+    data class Failed(val message: String, val missing: Boolean = false) : ChannelState
 }
+
+/** The saved storage channel cannot be found in this Telegram account. */
+class ChannelMissingException(message: String) : Exception(message)
 
 /**
  * Creates (once) the private channel that holds every encrypted file, pins the header message
@@ -57,21 +61,32 @@ class StorageChannel(private val td: TdClient, private val prefs: AppPrefs) {
     }
 
     private suspend fun verifyExists(chatId: Long) {
-        try {
-            val load = TdApi.LoadChats()
-            load.chatList = TdApi.ChatListMain()
-            load.limit = 100
-            td.call(load)
-        } catch (_: TdException) {
-            // 404 only means every chat is already loaded.
-        }
+        // The channel is archived, so load the archive as well as the main list before looking for it.
+        loadAll { TdApi.ChatListMain() }
+        loadAll { TdApi.ChatListArchive() }
         try {
             td.call(TdApi.GetChat(chatId))
         } catch (e: TdException) {
             if (e.code == 400 || e.code == 404) {
-                throw TdException(e.code, "The storage channel was not found. It may have been deleted in Telegram.")
+                throw ChannelMissingException(
+                    "The storage channel was not found in this Telegram account. It may have been deleted. (${e.code}: ${e.message})",
+                )
             }
             throw e
+        }
+    }
+
+    /** TDLib answers 404 once everything is loaded. */
+    private suspend fun loadAll(list: () -> TdApi.ChatList) {
+        repeat(20) {
+            try {
+                val load = TdApi.LoadChats()
+                load.chatList = list()
+                load.limit = 100
+                td.call(load)
+            } catch (e: TdException) {
+                return
+            }
         }
     }
 

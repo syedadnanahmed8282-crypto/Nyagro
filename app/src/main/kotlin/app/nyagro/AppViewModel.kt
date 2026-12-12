@@ -24,6 +24,7 @@ import app.nyagro.telegram.TdClient
 import app.nyagro.telegram.TdException
 import app.nyagro.transfer.FileItem
 import app.nyagro.crypto.InvalidRecoveryKeyException
+import app.nyagro.telegram.ChannelMissingException
 import app.nyagro.telegram.Restorer
 import app.nyagro.ui.restore.RestoreState
 import app.nyagro.transfer.Downloader
@@ -339,16 +340,71 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _channel.value = ChannelState.Working
             _channel.value = try {
-                val wrap = vault.loadRecoveryWrap() ?: throw IllegalStateException("recovery data missing")
-                StorageChannel(client, prefs).ensure(ChannelHeader.encode(wrap))
+                ensureChannel(client)
                 ChannelState.Ready
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: ChannelMissingException) {
+                // Maybe the same storage exists under another chat id (same wrapped key in its pinned header).
+                val moved = try { tryReattach(client) } catch (x: CancellationException) { throw x } catch (x: Exception) { false }
+                if (moved) {
+                    try {
+                        ensureChannel(client)
+                        refreshFiles()
+                        ChannelState.Ready
+                    } catch (x: CancellationException) {
+                        throw x
+                    } catch (x: Exception) {
+                        ChannelState.Failed(x.message ?: "Unknown error")
+                    }
+                } else {
+                    ChannelState.Failed(e.message ?: "The storage channel was not found.", missing = true)
+                }
             } catch (e: TdException) {
                 ChannelState.Failed(ErrorText.friendly(e.code, e.message ?: ""))
             } catch (e: Exception) {
                 ChannelState.Failed(e.message ?: "Unknown error")
             }
+        }
+    }
+
+    private suspend fun ensureChannel(client: TdClient) {
+        val wrap = vault.loadRecoveryWrap() ?: throw IllegalStateException("recovery data missing")
+        StorageChannel(client, prefs).ensure(ChannelHeader.encode(wrap))
+    }
+
+    private suspend fun tryReattach(client: TdClient): Boolean {
+        val ours = vault.loadRecoveryWrap() ?: return false
+        val found = Restorer(client).findHeader() ?: return false
+        if (!found.wrappedMaster.contentEquals(ours)) return false
+        prefs.storageChatId = found.chatId
+        prefs.storageHeaderMessageId = found.headerMessageId
+        prefs.storageHeaderPinned = true
+        prefs.storageQuietDone = false
+        return true
+    }
+
+    /**
+     * Only after the person confirms, and only when the channel is really gone: forget the dead channel and its
+     * file list (its parts no longer exist anywhere), then create fresh storage with the same keys.
+     */
+    fun createNewStorage() {
+        if (_channel.value !is ChannelState.Failed || !(_channel.value as ChannelState.Failed).missing) return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                val store = manifestStore()
+                try {
+                    store.list(sessionKeys()).forEach { store.delete(it.fileIdHex) }
+                } catch (_: Exception) {
+                }
+            }
+            prefs.storageChatId = 0L
+            prefs.storageHeaderMessageId = 0L
+            prefs.storageHeaderPinned = false
+            prefs.storageQuietDone = false
+            _files.value = emptyList()
+            _channel.value = ChannelState.Idle
+            setupChannel()
         }
     }
 

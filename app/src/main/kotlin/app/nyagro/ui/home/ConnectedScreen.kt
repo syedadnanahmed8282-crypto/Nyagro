@@ -72,6 +72,7 @@ fun ConnectedScreen(
     uploads: List<UploadItem>,
     files: List<FileItem>,
     onRetry: () -> Unit,
+    onNewStorage: () -> Unit,
     onPick: (Uri) -> Unit,
     onDismissUpload: (String) -> Unit,
     onRetryUpload: (String) -> Unit,
@@ -89,6 +90,7 @@ fun ConnectedScreen(
     }
     var saving by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<FileItem?>(null) }
+    var confirmNew by remember { mutableStateOf(false) }
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri: Uri? ->
         val which = saving
         saving = null
@@ -151,9 +153,37 @@ fun ConnectedScreen(
                 is ChannelState.Failed -> {
                     StatusCard("Private storage channel", channel.message, Status.Failed)
                     PrimaryButton("Try again", onClick = onRetry)
+                    if (channel.missing) {
+                        Text(
+                            "Create new storage",
+                            color = NyagroColors.Danger,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { confirmNew = true }
+                                .padding(vertical = 14.dp),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                    }
                 }
             }
         }
+    }
+    if (confirmNew) {
+        AlertDialog(
+            onDismissRequest = { confirmNew = false },
+            title = { Text("Create new storage?") },
+            text = {
+                Text(
+                    "Your old channel is gone, so the files listed here cannot be downloaded any more. " +
+                        "This clears that list and creates a new private channel with the same keys.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { confirmNew = false; onNewStorage() }) { Text("Create", color = NyagroColors.Danger) } },
+            dismissButton = { TextButton(onClick = { confirmNew = false }) { Text("Cancel") } },
+        )
     }
     deleting?.let { f ->
         AlertDialog(
