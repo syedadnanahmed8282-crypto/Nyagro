@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -330,7 +331,7 @@ fun FilesTab(
 @Composable
 private fun Breadcrumb(path: String, onGo: (String) -> Unit) {
     val parts = if (path.isEmpty()) emptyList() else path.split('/')
-    Row(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
         Text(
             "Home", color = if (parts.isEmpty()) NyagroColors.Ink else NyagroColors.Sky600, fontWeight = FontWeight.Bold, fontSize = 14.sp,
             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onGo("") }.padding(4.dp),
