@@ -25,6 +25,9 @@ import app.nyagro.telegram.TdException
 import app.nyagro.transfer.FileItem
 import app.nyagro.crypto.InvalidRecoveryKeyException
 import app.nyagro.telegram.ChannelMissingException
+import app.nyagro.ui.home.ViewerState
+import android.graphics.BitmapFactory
+import java.io.ByteArrayOutputStream
 import app.nyagro.telegram.Restorer
 import app.nyagro.ui.restore.RestoreState
 import app.nyagro.transfer.Downloader
@@ -88,6 +91,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _restore = MutableStateFlow<RestoreState>(RestoreState.AskKey())
     val restore: StateFlow<RestoreState> = _restore.asStateFlow()
     private var pendingRestore: Restorer.Candidate? = null
+
+    private val _notice = MutableStateFlow<String?>(null)
+    val notice: StateFlow<String?> = _notice.asStateFlow()
+    fun dismissNotice() { _notice.value = null }
+
+    private val _viewer = MutableStateFlow<ViewerState?>(null)
+    val viewer: StateFlow<ViewerState?> = _viewer.asStateFlow()
+    private var viewerJob: Job? = null
+
+    /** True while the person is making a new recovery key for an already-working storage. */
+    var rotating by mutableStateOf(false)
+        private set
 
     private var td: TdClient? = null
     private var authJob: Job? = null
@@ -203,6 +218,119 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- new recovery key for working storage ----
+
+    fun startNewRecoveryKey() {
+        if (_channel.value != ChannelState.Ready) return
+        try {
+            prepareRecovery()
+            rotating = true
+            stage = Stage.Recovery
+        } catch (e: Exception) {
+            _notice.value = "Could not create a new recovery key: ${e.message}"
+        }
+    }
+
+    fun cancelRotation() {
+        if (!rotating) return
+        rotating = false
+        pendingWrap?.fill(0)
+        pendingWrap = null
+        recoveryText = null
+        stage = Stage.Home
+    }
+
+    /**
+     * Sends the new header and pins it before the old one is removed, so a valid header exists at every moment.
+     * The saved wrap and header id change only after the new header is pinned.
+     */
+    private suspend fun replaceHeader(wrap: ByteArray) {
+        val client = td
+        if (client == null) {
+            _notice.value = "Not connected to Telegram. Your old recovery key still works. Try again later."
+            return
+        }
+        try {
+            val chat = prefs.storageChatId
+            val oldId = prefs.storageHeaderMessageId
+            val sent = client.sendTextAndAwait(chat, ChannelHeader.encode(wrap))
+            val pin = TdApi.PinChatMessage()
+            pin.chatId = chat
+            pin.messageId = sent.id
+            pin.disableNotification = true
+            pin.onlyForSelf = false
+            client.call(pin)
+            vault.storeRecoveryWrap(wrap)
+            prefs.storageHeaderMessageId = sent.id
+            prefs.storageHeaderPinned = true
+            if (oldId != 0L) {
+                try {
+                    val del = TdApi.DeleteMessages()
+                    del.chatId = chat
+                    del.messageIds = longArrayOf(oldId)
+                    del.revoke = true
+                    client.call(del)
+                } catch (_: Exception) {
+                    // The new header is already pinned and in use; a leftover old message is harmless to the app.
+                }
+            }
+            _notice.value = "Your new recovery key is active. The old one no longer unlocks your files on a new phone."
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: TdException) {
+            _notice.value = "Could not update the key in Telegram: ${ErrorText.friendly(e.code, e.message ?: "")} Your old recovery key still works."
+        } catch (e: Exception) {
+            _notice.value = "Could not update the key in Telegram: ${e.message}. Your old recovery key still works."
+        }
+    }
+
+    // ---- image viewer ----
+
+    fun openImage(hex: String) {
+        val item = _files.value.firstOrNull { it.id == hex } ?: return
+        viewerJob?.cancel()
+        _viewer.value = ViewerState.Loading(item.name)
+        viewerJob = viewModelScope.launch {
+            try {
+                if (item.size > MAX_PREVIEW_BYTES) {
+                    throw IOException("This image is too large to preview here. Use Save instead.")
+                }
+                val client = td ?: throw IllegalStateException("Not connected to Telegram.")
+                val k = sessionKeys()
+                val manifest = withContext(Dispatchers.IO) { manifestStore().load(hex, k) }
+                val sink = ByteArrayOutputStream(item.size.toInt().coerceAtLeast(16))
+                Downloader(client, k, prefs.storageChatId).download(manifest, sink) { }
+                val bytes = sink.toByteArray()
+                val bitmap = withContext(Dispatchers.Default) { decodeScaled(bytes) }
+                    ?: throw IOException("This file could not be shown as a picture. Use Save instead.")
+                _viewer.value = ViewerState.Ready(item.name, bitmap)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: TdException) {
+                _viewer.value = ViewerState.Error(item.name, ErrorText.friendly(e.code, e.message ?: ""))
+            } catch (e: app.nyagro.crypto.CryptoException) {
+                _viewer.value = ViewerState.Error(item.name, "The file could not be verified, so it is not shown.")
+            } catch (e: Exception) {
+                _viewer.value = ViewerState.Error(item.name, e.message ?: "Could not open this file.")
+            }
+        }
+    }
+
+    fun closeViewer() {
+        viewerJob?.cancel()
+        _viewer.value = null
+    }
+
+    private fun decodeScaled(bytes: ByteArray): android.graphics.Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > MAX_PREVIEW_SIDE) sample *= 2
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+    }
+
     // ---- restore on a new phone ----
 
     fun clearRestoreError() {
@@ -315,6 +443,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun confirmRecoverySaved() {
         val wrap = pendingWrap ?: return
+        if (rotating) {
+            rotating = false
+            pendingWrap = null
+            recoveryText = null
+            stage = Stage.Home
+            viewModelScope.launch { replaceHeader(wrap) }
+            return
+        }
         vault.storeRecoveryWrap(wrap)
         prefs.recoveryConfirmed = true
         pendingWrap = null
@@ -459,7 +595,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 _files.value = manifestStore().list(sessionKeys())
                     .sortedByDescending { it.createdAtMillis }
-                    .map { FileItem(it.fileIdHex, it.name, it.plainSize, it.createdAtMillis, it.chunks.size) }
+                    .map { FileItem(it.fileIdHex, it.name, it.mime, it.plainSize, it.createdAtMillis, it.chunks.size) }
             } catch (e: Exception) {
                 // The list stays as it was; uploads and status cards report real problems.
             }
@@ -628,5 +764,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         keys?.wipe()
         td?.close()
+    }
+
+    private companion object {
+        const val MAX_PREVIEW_BYTES = 30L * 1024 * 1024
+        const val MAX_PREVIEW_SIDE = 2400
     }
 }

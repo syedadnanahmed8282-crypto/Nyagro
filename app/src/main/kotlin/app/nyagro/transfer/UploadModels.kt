@@ -16,6 +16,7 @@ data class UploadItem(
 data class FileItem(
     val id: String,
     val name: String,
+    val mime: String,
     val size: Long,
     val createdAtMillis: Long,
     val parts: Int,

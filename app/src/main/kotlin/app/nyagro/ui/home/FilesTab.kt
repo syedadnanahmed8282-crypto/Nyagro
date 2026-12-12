@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -26,8 +26,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,7 +45,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.nyagro.storage.ByteFormat
-import app.nyagro.telegram.ChannelState
 import app.nyagro.transfer.FileItem
 import app.nyagro.transfer.UploadItem
 import app.nyagro.transfer.UploadStatus
@@ -57,29 +57,33 @@ import app.nyagro.ui.theme.raised
 import java.text.DateFormat
 import java.util.Date
 
-private enum class Status(val label: String, val color: Color) {
-    Done("DONE", NyagroColors.Ok),
-    Working("WORKING", NyagroColors.Sky600),
-    Pending("PENDING", NyagroColors.Warn),
-    Failed("FAILED", NyagroColors.Danger),
+private enum class Filter(val label: String) { All("All"), Images("Images"), Videos("Videos"), Audio("Audio"), Other("Other") }
+private enum class Sort(val label: String) { Newest("Newest"), Name("Name"), Size("Largest") }
+
+private fun FileItem.kind(): Filter = when {
+    mime.startsWith("image/") -> Filter.Images
+    mime.startsWith("video/") -> Filter.Videos
+    mime.startsWith("audio/") -> Filter.Audio
+    else -> Filter.Other
 }
 
-/** First real screen: upload a file, see progress, see what is stored. Download and open come next. */
+/** Upload, see progress, search and open what is stored. */
 @Composable
-fun ConnectedScreen(
-    accountName: String,
-    channel: ChannelState,
+fun FilesTab(
+    storageReady: Boolean,
     uploads: List<UploadItem>,
     files: List<FileItem>,
-    onRetry: () -> Unit,
-    onNewStorage: () -> Unit,
     onPick: (Uri) -> Unit,
     onDismissUpload: (String) -> Unit,
     onRetryUpload: (String) -> Unit,
     onSave: (String, Uri) -> Unit,
     onDelete: (String) -> Unit,
+    onOpenImage: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) onPick(uri)
+    }
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -90,20 +94,32 @@ fun ConnectedScreen(
     }
     var saving by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<FileItem?>(null) }
-    var confirmNew by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf(Filter.All) }
+    var sort by remember { mutableStateOf(Sort.Newest) }
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri: Uri? ->
         val which = saving
         saving = null
         if (uri != null && which != null) onSave(which, uri)
     }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) onPick(uri)
+
+    val shown = remember(files, query, filter, sort) {
+        files
+            .filter { filter == Filter.All || it.kind() == filter }
+            .filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
+            .let {
+                when (sort) {
+                    Sort.Newest -> it.sortedByDescending { f -> f.createdAtMillis }
+                    Sort.Name -> it.sortedBy { f -> f.name.lowercase() }
+                    Sort.Size -> it.sortedByDescending { f -> f.size }
+                }
+            }
     }
+
     Column(
         Modifier
             .fillMaxSize()
             .statusBarsPadding()
-            .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(24.dp),
     ) {
@@ -111,10 +127,11 @@ fun ConnectedScreen(
         Spacer(Modifier.height(20.dp))
         Text("Your files", style = MaterialTheme.typography.headlineLarge, color = NyagroColors.Ink)
         Spacer(Modifier.height(16.dp))
-        PrimaryButton("Upload a file", onClick = { picker.launch(arrayOf("*/*")) }, enabled = channel == ChannelState.Ready)
+        PrimaryButton("Upload a file", onClick = { picker.launch(arrayOf("*/*")) }, enabled = storageReady)
         Spacer(Modifier.height(8.dp))
         Text(
-            "Each file is encrypted on this phone first. You can leave the app while a file transfers, but do not swipe it away from recent apps.",
+            if (storageReady) "Each file is encrypted on this phone first. You can leave the app while a file transfers, but do not swipe it away from recent apps."
+            else "Your storage is not ready yet. Open Settings to see why.",
             style = MaterialTheme.typography.bodyMedium,
             color = NyagroColors.Muted,
         )
@@ -128,63 +145,44 @@ fun ConnectedScreen(
 
         Spacer(Modifier.height(24.dp))
         Text("STORED", style = MaterialTheme.typography.labelSmall, color = NyagroColors.Sky600)
-        Spacer(Modifier.height(8.dp))
-        if (files.isEmpty()) {
-            Text("Nothing here yet.", style = MaterialTheme.typography.bodyMedium, color = NyagroColors.Muted)
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                files.forEach { f -> FileCard(f, onSave = { saving = f.id; saver.launch(f.name) }, onDelete = { deleting = f }) }
+        if (files.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Search your files") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Filter.entries.forEach { f -> Chip(f.label, filter == f) { filter = f } }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Sort", color = NyagroColors.Muted, fontSize = 13.sp)
+                Sort.entries.forEach { s -> Chip(s.label, sort == s) { sort = s } }
             }
         }
-
-        Spacer(Modifier.height(28.dp))
-        Text("STATUS", style = MaterialTheme.typography.labelSmall, color = NyagroColors.Sky600)
-        Spacer(Modifier.height(8.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatusCard("Telegram account", if (accountName.isBlank()) "Signed in." else "Signed in as $accountName.", Status.Done)
-            when (channel) {
-                ChannelState.Idle -> StatusCard("Private storage channel", "Waiting to start.", Status.Pending)
-                ChannelState.Working -> StatusCard("Private storage channel", "Creating your private channel in Telegram.", Status.Working)
-                ChannelState.Ready -> StatusCard(
-                    "Private storage channel",
-                    "Ready. It is muted and archived in Telegram. Please do not delete it, your files live there.",
-                    Status.Done,
-                )
-                is ChannelState.Failed -> {
-                    StatusCard("Private storage channel", channel.message, Status.Failed)
-                    PrimaryButton("Try again", onClick = onRetry)
-                    if (channel.missing) {
-                        Text(
-                            "Create new storage",
-                            color = NyagroColors.Danger,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { confirmNew = true }
-                                .padding(vertical = 14.dp),
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        )
-                    }
+        Spacer(Modifier.height(10.dp))
+        when {
+            files.isEmpty() -> Text("Nothing here yet.", style = MaterialTheme.typography.bodyMedium, color = NyagroColors.Muted)
+            shown.isEmpty() -> Text("No files match.", style = MaterialTheme.typography.bodyMedium, color = NyagroColors.Muted)
+            else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                shown.forEach { f ->
+                    FileCard(
+                        f,
+                        onOpen = if (f.mime.startsWith("image/")) ({ onOpenImage(f.id) }) else null,
+                        onSave = { saving = f.id; saver.launch(f.name) },
+                        onDelete = { deleting = f },
+                    )
                 }
             }
         }
+        Spacer(Modifier.height(24.dp))
     }
-    if (confirmNew) {
-        AlertDialog(
-            onDismissRequest = { confirmNew = false },
-            title = { Text("Create new storage?") },
-            text = {
-                Text(
-                    "Your old channel is gone, so the files listed here cannot be downloaded any more. " +
-                        "This clears that list and creates a new private channel with the same keys.",
-                )
-            },
-            confirmButton = { TextButton(onClick = { confirmNew = false; onNewStorage() }) { Text("Create", color = NyagroColors.Danger) } },
-            dismissButton = { TextButton(onClick = { confirmNew = false }) { Text("Cancel") } },
-        )
-    }
+
     deleting?.let { f ->
         AlertDialog(
             onDismissRequest = { deleting = null },
@@ -194,6 +192,25 @@ fun ConnectedScreen(
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
         )
     }
+}
+
+@Composable
+private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
+    Text(
+        label,
+        color = if (selected) Color.White else NyagroColors.Sky600,
+        fontWeight = FontWeight.Bold,
+        fontSize = 13.sp,
+        modifier = Modifier
+            .clip(shape)
+            .then(
+                if (selected) Modifier.background(Brush.verticalGradient(listOf(NyagroColors.ButtonTop, NyagroColors.ButtonBottom)), shape)
+                else Modifier.background(NyagroColors.Sky100, shape).border(1.dp, NyagroColors.Line, shape),
+            )
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+    )
 }
 
 @Composable
@@ -233,10 +250,7 @@ private fun UploadCard(item: UploadItem, onDismiss: (String) -> Unit, onRetry: (
                     color = NyagroColors.Sky600,
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { onDismiss(item.id) }
-                        .padding(4.dp),
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onDismiss(item.id) }.padding(4.dp),
                 )
             }
         }
@@ -255,34 +269,36 @@ private fun UploadCard(item: UploadItem, onDismiss: (String) -> Unit, onRetry: (
 }
 
 @Composable
-private fun FileCard(file: FileItem, onSave: () -> Unit, onDelete: () -> Unit) {
+private fun FileCard(file: FileItem, onOpen: (() -> Unit)?, onSave: () -> Unit, onDelete: () -> Unit) {
     val tag = file.name.substringAfterLast('.', "").uppercase().take(3).ifEmpty { "FILE" }
     val date = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(file.createdAtMillis))
-    Row(Modifier.fillMaxWidth().raised().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .raised()
+            .clip(RoundedCornerShape(22.dp))
+            .then(if (onOpen != null) Modifier.clickable { onOpen() } else Modifier)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         TypeTile(tag, NyagroColors.Sky600)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(file.name, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
-            Text("${ByteFormat.size(file.size)} · $date · ${file.parts} part${if (file.parts == 1) "" else "s"}", color = NyagroColors.Muted, fontSize = 12.sp)
+            Text(
+                "${ByteFormat.size(file.size)} · $date · ${file.parts} part${if (file.parts == 1) "" else "s"}" +
+                    if (onOpen != null) " · tap to view" else "",
+                color = NyagroColors.Muted,
+                fontSize = 12.sp,
+            )
         }
-        Text("Save", color = NyagroColors.Sky600, fontWeight = FontWeight.Bold, fontSize = 13.sp,
-            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onSave() }.padding(8.dp))
-        Text("Delete", color = NyagroColors.Danger, fontWeight = FontWeight.Bold, fontSize = 13.sp,
-            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onDelete() }.padding(8.dp))
-    }
-}
-
-@Composable
-private fun StatusCard(title: String, body: String, status: Status) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .raised()
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text(status.label, style = MaterialTheme.typography.labelSmall, color = status.color)
-        Text(title, style = MaterialTheme.typography.titleMedium, color = NyagroColors.Ink)
-        Text(body, style = MaterialTheme.typography.bodyMedium, color = NyagroColors.Muted)
+        Text(
+            "Save", color = NyagroColors.Sky600, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onSave() }.padding(8.dp),
+        )
+        Text(
+            "Delete", color = NyagroColors.Danger, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onDelete() }.padding(8.dp),
+        )
     }
 }

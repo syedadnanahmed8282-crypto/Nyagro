@@ -7,6 +7,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -19,7 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import app.nyagro.ui.home.ConnectedScreen
+import app.nyagro.ui.home.HomeShell
 import app.nyagro.ui.login.LoginScreen
 import app.nyagro.ui.onboarding.OnboardingScreen
 import app.nyagro.ui.permission.PermissionScreen
@@ -46,6 +47,7 @@ class MainActivity : ComponentActivity() {
                 val channel by vm.channelState.collectAsState()
                 val uploads by vm.uploads.collectAsState()
                 val files by vm.files.collectAsState()
+                BackHandler(enabled = vm.stage == Stage.Recovery && vm.rotating) { vm.cancelRotation() }
                 // During the splash the window background (the sharp system splash mark) shows through.
                 Box(
                     Modifier.fillMaxSize().background(
@@ -88,19 +90,29 @@ class MainActivity : ComponentActivity() {
                                 onConfirm = vm::confirmRecoverySaved,
                             )
                             Stage.Permission -> PermissionScreen(onDone = vm::onPermissionHandled)
-                            Stage.Home -> ConnectedScreen(
-                                accountName = name.orEmpty(),
-                                channel = channel,
-                                uploads = uploads,
-                                files = files,
-                                onRetry = vm::setupChannel,
-                                onNewStorage = vm::createNewStorage,
-                                onPick = vm::upload,
-                                onDismissUpload = vm::dismissUpload,
-                                onRetryUpload = vm::retryUpload,
-                                onSave = vm::saveFile,
-                                onDelete = vm::deleteFile,
-                            )
+                            Stage.Home -> {
+                                val notice by vm.notice.collectAsState()
+                                val viewer by vm.viewer.collectAsState()
+                                HomeShell(
+                                    accountName = name.orEmpty(),
+                                    channel = channel,
+                                    uploads = uploads,
+                                    files = files,
+                                    notice = notice,
+                                    viewer = viewer,
+                                    onDismissNotice = vm::dismissNotice,
+                                    onRetry = vm::setupChannel,
+                                    onNewStorage = vm::createNewStorage,
+                                    onNewRecoveryKey = vm::startNewRecoveryKey,
+                                    onPick = vm::upload,
+                                    onDismissUpload = vm::dismissUpload,
+                                    onRetryUpload = vm::retryUpload,
+                                    onSave = vm::saveFile,
+                                    onDelete = vm::deleteFile,
+                                    onOpenImage = vm::openImage,
+                                    onCloseViewer = vm::closeViewer,
+                                )
+                            }
                         }
                     }
                 }
