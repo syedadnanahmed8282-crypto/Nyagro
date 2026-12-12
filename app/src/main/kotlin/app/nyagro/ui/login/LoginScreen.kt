@@ -64,6 +64,19 @@ import app.nyagro.telegram.PhoneFormat
 import app.nyagro.ui.components.NyagroMark
 import app.nyagro.ui.components.PrimaryButton
 import app.nyagro.ui.theme.NyagroColors
+import app.nyagro.ui.theme.pageBackground
+import app.nyagro.ui.theme.PageKind
+import app.nyagro.ui.components.NIcon
+import app.nyagro.ui.components.IconKind
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.border
 
 @Composable
 fun LoginScreen(
@@ -79,14 +92,23 @@ fun LoginScreen(
     Column(
         Modifier
             .fillMaxSize()
+            .pageBackground(PageKind.Top)
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 20.dp),
+            .padding(start = 24.dp, end = 24.dp, top = 40.dp, bottom = 24.dp),
     ) {
-        NyagroMark(Modifier.size(44.dp))
-        Spacer(Modifier.height(20.dp))
+        Box(
+            Modifier
+                .size(72.dp)
+                .shadow(16.dp, RoundedCornerShape(24.dp), clip = false, ambientColor = Color(0x441573CF), spotColor = Color(0x771573CF))
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color.White)
+                .border(1.dp, Color(0xFFE3EEF9), RoundedCornerShape(24.dp)),
+            contentAlignment = Alignment.Center,
+        ) { NyagroMark(Modifier.size(52.dp)) }
+        Spacer(Modifier.height(28.dp))
         AnimatedContent(
             targetState = auth,
             contentKey = { it::class },
@@ -195,51 +217,78 @@ private fun PhoneStep(error: String?, onEdit: () -> Unit, onSubmit: (String) -> 
     }
 
     Column {
-        Text("Connect Telegram", style = MaterialTheme.typography.headlineLarge, color = NyagroColors.Ink)
-        Spacer(Modifier.height(10.dp))
+        Text("Welcome to\nNyagro", color = NyagroColors.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 32.sp, lineHeight = 38.sp, letterSpacing = (-0.9).sp)
+        Spacer(Modifier.height(12.dp))
         Text(
-            "Your files are stored in a private Telegram channel of your own account. Choose your country and enter your phone number.",
-            style = MaterialTheme.typography.bodyLarge,
-            color = NyagroColors.Muted,
+            "Sign in with Telegram. Every file is encrypted on this phone before it is stored.",
+            color = NyagroColors.Muted, fontSize = 15.sp, lineHeight = 23.sp,
         )
-        Spacer(Modifier.height(24.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.height(28.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 Modifier
-                    .height(56.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(NyagroColors.Sky100.copy(alpha = 0.6f))
+                    .height(62.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color.White)
+                    .border(1.dp, Color(0xFFE3EEF9), RoundedCornerShape(18.dp))
                     .clickable { picking = true }
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(country.flag, fontSize = 22.sp)
-                Spacer(Modifier.width(8.dp))
+                Text(country.flag, fontSize = 20.sp)
+                Spacer(Modifier.width(6.dp))
                 Text("+${country.dial}", fontWeight = FontWeight.Bold, color = NyagroColors.Ink, fontSize = 16.sp)
                 Spacer(Modifier.width(6.dp))
-                Text("▾", color = NyagroColors.Muted, fontSize = 14.sp)
+                Text("▾", color = NyagroColors.Muted, fontSize = 12.sp)
             }
-            Spacer(Modifier.width(10.dp))
-            OutlinedTextField(
-                value = number,
-                onValueChange = {
-                    number = it.filter { c -> c.isDigit() || c == ' ' || c == '+' || c == '-' }
-                    if (error != null) onEdit()
-                },
-                label = { Text("Phone number") },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { if (canSubmit) submit() }),
-                modifier = Modifier.weight(1f),
-            )
+            Column(
+                Modifier
+                    .weight(1f)
+                    .height(62.dp)
+                    .border(4.dp, Color(0xFFE3F1FF), RoundedCornerShape(18.dp))
+                    .padding(4.dp)
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(Color.White)
+                    .border(1.5.dp, NyagroColors.Sky600, RoundedCornerShape(15.dp))
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text("Phone number", color = NyagroColors.Sky600, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                BasicTextField(
+                    value = number,
+                    onValueChange = {
+                        number = it.filter { c -> c.isDigit() || c == ' ' || c == '+' || c == '-' }
+                        if (error != null) onEdit()
+                    },
+                    singleLine = true,
+                    textStyle = TextStyle(color = NyagroColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold),
+                    cursorBrush = SolidColor(NyagroColors.Sky600),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { if (canSubmit) submit() }),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
+        Spacer(Modifier.height(10.dp))
+        Text("The login code arrives in your Telegram app.", color = NyagroColors.Muted, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp))
         if (error != null) {
             Spacer(Modifier.height(12.dp))
             ErrorBox(error)
         }
         Spacer(Modifier.height(20.dp))
         PrimaryButton("Send code", onClick = { submit() }, enabled = canSubmit, loading = busy)
+        Spacer(Modifier.height(30.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            TrustRow(IconKind.Shield, "Private by design.", " Only you hold the key.")
+            TrustRow(IconKind.Folder, "Your own channel.", " Stored in your Telegram account.")
+            TrustRow(IconKind.Key, "No backdoor.", " We can never read your files.")
+        }
+        Spacer(Modifier.height(28.dp))
+        Text(
+            "We never see your Telegram password or login codes.",
+            color = NyagroColors.Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 
     if (picking) {
@@ -378,5 +427,22 @@ private fun Step(
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
         }
+    }
+}
+
+@Composable
+private fun TrustRow(icon: IconKind, bold: String, rest: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFFEAF4FF)), contentAlignment = Alignment.Center) {
+            NIcon(icon, NyagroColors.Sky600, Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(
+            buildAnnotatedString {
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(bold) }
+                append(rest)
+            },
+            color = NyagroColors.Ink, fontSize = 14.sp, lineHeight = 20.sp,
+        )
     }
 }

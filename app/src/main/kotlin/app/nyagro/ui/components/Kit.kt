@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -41,7 +42,7 @@ import app.nyagro.ui.theme.NyagroColors
 
 enum class IconKind {
     Home, Folder, FolderPlus, Image, Transfer, Settings, Upload, Download, File, Play, Music, Note,
-    Lock, Key, Shield, Search, Compress, More, Check, Back, Chevron, Sort, Trash, Close,
+    Lock, Key, Shield, Search, Compress, More, Check, Back, Chevron, Sort, Trash, Close, CloudUp, Arrow,
 }
 
 /** Line icons drawn with shapes, so no icon library is needed. The grid is 24 by 24. */
@@ -192,6 +193,25 @@ fun NIcon(kind: IconKind, tint: Color, modifier: Modifier = Modifier.size(24.dp)
                 poly(10f, 7.5f, 10f, 5.5f, 14f, 5.5f, 14f, 7.5f)
                 poly(7f, 8f, 7.8f, 19f, 9.3f, 20.4f, 14.7f, 20.4f, 16.2f, 19f, 17f, 8f)
             }
+            IconKind.CloudUp -> {
+                val p = Path()
+                p.moveTo(7f * k, 18.5f * k)
+                p.cubicTo(4.5f * k, 18.5f * k, 2.8f * k, 16.7f * k, 2.8f * k, 14.4f * k)
+                p.cubicTo(2.8f * k, 12.3f * k, 4.3f * k, 10.6f * k, 6.4f * k, 10.2f * k)
+                p.cubicTo(7f * k, 7.5f * k, 9.3f * k, 5.5f * k, 12f * k, 5.5f * k)
+                p.cubicTo(14.9f * k, 5.5f * k, 17.2f * k, 7.6f * k, 17.9f * k, 10.5f * k)
+                p.cubicTo(20f * k, 10.8f * k, 21.6f * k, 12.5f * k, 21.6f * k, 14.6f * k)
+                p.cubicTo(21.6f * k, 16.8f * k, 19.9f * k, 18.5f * k, 17.5f * k, 18.5f * k)
+                p.close()
+                drawPath(p, tint.copy(alpha = 0.16f), style = Fill)
+                drawPath(p, tint, style = sw)
+                line(12f, 16.5f, 12f, 11.5f)
+                poly(10f, 13.5f, 12f, 11.5f, 14f, 13.5f)
+            }
+            IconKind.Arrow -> {
+                line(5f, 12f, 19f, 12f)
+                poly(14f, 7f, 19f, 12f, 14f, 17f)
+            }
             IconKind.Close -> {
                 line(6f, 6f, 18f, 18f)
                 line(18f, 6f, 6f, 18f)
@@ -201,19 +221,27 @@ fun NIcon(kind: IconKind, tint: Color, modifier: Modifier = Modifier.size(24.dp)
 }
 
 /** Colours for a kind of file. */
-data class TypeStyle(val icon: IconKind, val fg: Color, val bg: Color)
+data class TypeStyle(val icon: IconKind, val fg: Color, val bg: Color, val bg2: Color)
 
 fun typeStyle(mime: String): TypeStyle = when {
-    mime.startsWith("image/") -> TypeStyle(IconKind.Image, Color(0xFF0E7C8C), Color(0xFFDDF1F4))
-    mime.startsWith("video/") -> TypeStyle(IconKind.Play, Color(0xFF4457D8), Color(0xFFE6EAFF))
-    mime.startsWith("audio/") -> TypeStyle(IconKind.Music, Color(0xFF7A3FD1), Color(0xFFF0E8FC))
-    else -> TypeStyle(IconKind.File, NyagroColors.Sky600, NyagroColors.Sky100)
+    mime.startsWith("image/") -> TypeStyle(IconKind.Image, Color(0xFF0E7C8C), Color(0xFFF0FAFC), Color(0xFFC5E8EE))
+    mime.startsWith("video/") -> TypeStyle(IconKind.Play, Color(0xFF4457D8), Color(0xFFF4F6FF), Color(0xFFD3DAFA))
+    mime.startsWith("audio/") -> TypeStyle(IconKind.Music, Color(0xFF7A3FD1), Color(0xFFF7F2FF), Color(0xFFE2D5FA))
+    else -> TypeStyle(IconKind.File, NyagroColors.Sky600, Color(0xFFF3F9FF), Color(0xFFCBE3FB))
 }
 
-/** A rounded square holding one icon. */
+/** A lifted rounded square holding one icon: soft gradient, blue shadow. */
 @Composable
-fun IconChip(kind: IconKind, fg: Color, bg: Color, size: Dp = 44.dp, iconSize: Dp = 22.dp, radius: Dp = 14.dp) {
-    Box(Modifier.size(size).clip(RoundedCornerShape(radius)).background(bg), contentAlignment = Alignment.Center) {
+fun IconChip(kind: IconKind, fg: Color, bg: Color, size: Dp = 44.dp, iconSize: Dp = 22.dp, radius: Dp = 14.dp, bg2: Color = bg, lifted: Boolean = true) {
+    val shape = RoundedCornerShape(radius)
+    Box(
+        Modifier
+            .size(size)
+            .then(if (lifted) Modifier.shadow(6.dp, shape, clip = false, ambientColor = Color(0x331573CF), spotColor = Color(0x661573CF)) else Modifier)
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(bg, bg2))),
+        contentAlignment = Alignment.Center,
+    ) {
         NIcon(kind, fg, Modifier.size(iconSize))
     }
 }

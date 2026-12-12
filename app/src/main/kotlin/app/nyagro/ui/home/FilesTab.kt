@@ -392,7 +392,7 @@ private fun FolderCard(name: String, count: Int, onOpen: () -> Unit, onRemove: (
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconChip(IconKind.Folder, NyagroColors.Sky600, NyagroColors.Sky100, size = 32.dp, iconSize = 19.dp, radius = 11.dp)
+            IconChip(IconKind.Folder, NyagroColors.Sky600, NyagroColors.Sky100, size = 32.dp, iconSize = 19.dp, radius = 11.dp, lifted = false)
             Spacer(Modifier.weight(1f))
             if (onRemove != null) {
                 Text(
@@ -486,7 +486,7 @@ fun FileRow(
                 Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(style.bg),
             )
         } else {
-            IconChip(style.icon, style.fg, style.bg)
+            IconChip(style.icon, style.fg, style.bg, bg2 = style.bg2)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {

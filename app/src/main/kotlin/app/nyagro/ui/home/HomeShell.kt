@@ -7,6 +7,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,6 +41,9 @@ import app.nyagro.transfer.FileItem
 import app.nyagro.transfer.UploadItem
 import app.nyagro.ui.components.IconKind
 import app.nyagro.ui.components.NIcon
+import androidx.compose.ui.draw.shadow
+import app.nyagro.ui.theme.PageKind
+import app.nyagro.ui.theme.pageBackground
 import app.nyagro.ui.theme.NyagroColors
 import app.nyagro.ui.theme.raised
 
@@ -49,8 +54,6 @@ private enum class Tab(val label: String, val icon: IconKind) {
     Transfers("Transfers", IconKind.Transfer),
     Settings("Settings", IconKind.Settings),
 }
-
-private val PageBackground = Brush.verticalGradient(listOf(Color(0xFFE3F1FF), Color.White), endY = 1400f)
 
 @Composable
 fun HomeShell(
@@ -91,7 +94,7 @@ fun HomeShell(
     var tool by rememberSaveable { mutableStateOf("") }
     val current = Tab.valueOf(tab)
     val ready = channel == ChannelState.Ready
-    Column(Modifier.fillMaxSize().background(PageBackground)) {
+    Column(Modifier.fillMaxSize().pageBackground(if (current == Tab.Home) PageKind.Blobs else PageKind.Top)) {
         Box(Modifier.weight(1f)) {
             Crossfade(targetState = current, animationSpec = tween(220), label = "tab") { t ->
                 when (t) {
@@ -149,7 +152,7 @@ fun HomeShell(
         NavPill(current) { tab = it.name }
     }
     if (tool.isNotEmpty()) {
-        Box(Modifier.fillMaxSize().background(PageBackground)) {
+        Box(Modifier.fillMaxSize().pageBackground(PageKind.Top)) {
             ToolsTab(
                 tool = tool,
                 files = files,
@@ -183,32 +186,37 @@ fun HomeShell(
 @Composable
 private fun NavPill(current: Tab, onSelect: (Tab) -> Unit) {
     val shape = RoundedCornerShape(35.dp)
-    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 14.dp, top = 6.dp)) {
+    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 16.dp, top = 6.dp)) {
         Row(
-            Modifier.fillMaxWidth().height(70.dp).raised(shape, 14.dp).padding(horizontal = 8.dp),
+            Modifier
+                .fillMaxWidth()
+                .height(70.dp)
+                .shadow(22.dp, shape, clip = false, ambientColor = Color(0x551573CF), spotColor = Color(0x881573CF))
+                .clip(shape)
+                .background(Brush.verticalGradient(listOf(Color(0xF5FFFFFF), Color(0xE6F0F7FF))))
+                .border(1.dp, Color(0xE6C8DEF4), shape)
+                .padding(horizontal = 9.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Tab.entries.forEach { t ->
                 val selected = t == current
-                val weight by animateFloatAsState(if (selected) 2.4f else 1f, tween(220), label = "navWeight")
-                val tint = if (selected) NyagroColors.Sky600 else NyagroColors.NavInactive
+                val tint = if (selected) NyagroColors.Sky600 else Color(0xFF7C8DA1)
+                val itemShape = RoundedCornerShape(26.dp)
                 Box(
-                    Modifier
-                        .weight(weight)
+                    (if (selected) Modifier.weight(1f) else Modifier.width(52.dp))
                         .height(52.dp)
-                        .clip(RoundedCornerShape(26.dp))
-                        .background(
-                            if (selected) Brush.verticalGradient(listOf(Color.White, Color(0xFFD9EAFD)))
-                            else Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent)),
-                        )
+                        .then(if (selected) Modifier.shadow(10.dp, itemShape, clip = false, ambientColor = Color(0x551573CF), spotColor = Color(0x881573CF)) else Modifier)
+                        .clip(itemShape)
+                        .then(if (selected) Modifier.background(Brush.verticalGradient(listOf(Color.White, Color(0xFFD9EAFD)))).border(1.dp, Color(0xCCBAD6F3), itemShape) else Modifier)
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onSelect(t) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         NIcon(t.icon, tint, Modifier.size(24.dp))
                         if (selected) {
-                            Spacer(Modifier.width(6.dp))
-                            Text(t.label, color = tint, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                            Spacer(Modifier.width(8.dp))
+                            Text(t.label, color = tint, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
                         }
                     }
                 }

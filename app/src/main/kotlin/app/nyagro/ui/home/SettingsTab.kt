@@ -110,7 +110,7 @@ fun SettingsTab(
         SectionLabel("Security")
         Group {
             Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconChip(IconKind.Shield, NyagroColors.Sky600, NyagroColors.Sky100, size = 32.dp, iconSize = 18.dp, radius = 11.dp)
+                IconChip(IconKind.Shield, NyagroColors.Sky600, NyagroColors.Sky100, size = 32.dp, iconSize = 18.dp, radius = 11.dp, lifted = false)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text("App lock", color = NyagroColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
@@ -227,7 +227,7 @@ private fun SettingRow(icon: IconKind, label: String, value: String, enabled: Bo
         Modifier.fillMaxWidth().height(52.dp).then(if (enabled) Modifier.clickable { onClick() } else Modifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconChip(icon, NyagroColors.Sky600, NyagroColors.Sky100, size = 32.dp, iconSize = 18.dp, radius = 11.dp)
+        IconChip(icon, NyagroColors.Sky600, NyagroColors.Sky100, size = 32.dp, iconSize = 18.dp, radius = 11.dp, lifted = false)
         Spacer(Modifier.width(12.dp))
         Text(label, color = NyagroColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, modifier = Modifier.weight(1f))
         Text(value, color = if (enabled) NyagroColors.Sky600 else NyagroColors.Muted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
