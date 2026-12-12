@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,15 +38,16 @@ fun PrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    loading: Boolean = false,
 ) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.97f else 1f,
+        targetValue = if (pressed && enabled && !loading) 0.97f else 1f,
         animationSpec = spring(dampingRatio = 0.6f, stiffness = 500f),
         label = "press",
     )
-    val fade by animateFloatAsState(if (enabled) 1f else 0.45f, tween(250), label = "enabled")
+    val fade by animateFloatAsState(if (enabled || loading) 1f else 0.45f, tween(250), label = "enabled")
     val shape = RoundedCornerShape(18.dp)
     Box(
         modifier = modifier
@@ -60,10 +62,14 @@ fun PrimaryButton(
             .clip(shape)
             .background(Brush.verticalGradient(listOf(NyagroColors.ButtonTop, NyagroColors.ButtonBottom)))
             .border(1.dp, Brush.verticalGradient(listOf(Color(0x66FFFFFF), Color.Transparent)), shape)
-            .clickable(interactionSource = source, indication = null, enabled = enabled, onClick = onClick),
+            .clickable(interactionSource = source, indication = null, enabled = enabled && !loading, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        if (loading) {
+            CircularProgressIndicator(color = Color.White, strokeWidth = 2.5.dp, modifier = Modifier.size(24.dp))
+        } else {
+            Text(text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        }
     }
 }
 

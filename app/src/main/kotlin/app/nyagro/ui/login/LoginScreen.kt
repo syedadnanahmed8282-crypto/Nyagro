@@ -39,6 +39,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -178,7 +180,19 @@ private fun PhoneStep(error: String?, onEdit: () -> Unit, onSubmit: (String) -> 
     var number by remember { mutableStateOf("") }
     var picking by remember { mutableStateOf(false) }
     val canSubmit = number.count { it.isDigit() } >= 5
-    fun submit() = onSubmit(PhoneFormat.full(country.dial, number))
+    var busy by remember(error) { mutableStateOf(false) }
+    LaunchedEffect(busy) {
+        if (busy) {
+            delay(30_000)
+            busy = false
+        }
+    }
+    fun submit() {
+        if (busy) return
+        if (error != null) onEdit()
+        busy = true
+        onSubmit(PhoneFormat.full(country.dial, number))
+    }
 
     Column {
         Text("Connect Telegram", style = MaterialTheme.typography.headlineLarge, color = NyagroColors.Ink)
@@ -225,7 +239,7 @@ private fun PhoneStep(error: String?, onEdit: () -> Unit, onSubmit: (String) -> 
             ErrorBox(error)
         }
         Spacer(Modifier.height(20.dp))
-        PrimaryButton("Send code", onClick = { submit() }, enabled = canSubmit)
+        PrimaryButton("Send code", onClick = { submit() }, enabled = canSubmit, loading = busy)
     }
 
     if (picking) {
@@ -306,6 +320,13 @@ private fun Step(
 ) {
     var text by remember { mutableStateOf("") }
     val canSubmit = text.isNotBlank()
+    var busy by remember(error) { mutableStateOf(false) }
+    LaunchedEffect(busy) {
+        if (busy) {
+            delay(30_000)
+            busy = false
+        }
+    }
     Column {
         Text(title, style = MaterialTheme.typography.headlineLarge, color = NyagroColors.Ink)
         Spacer(Modifier.height(10.dp))
@@ -330,7 +351,18 @@ private fun Step(
             ErrorBox(error)
         }
         Spacer(Modifier.height(20.dp))
-        PrimaryButton(button, onClick = { onSubmit(text) }, enabled = canSubmit)
+        PrimaryButton(
+            button,
+            onClick = {
+                if (!busy) {
+                    if (error != null) onEdit()
+                    busy = true
+                    onSubmit(text)
+                }
+            },
+            enabled = canSubmit,
+            loading = busy,
+        )
         if (backLabel != null && onBack != null) {
             Spacer(Modifier.height(8.dp))
             Text(
