@@ -95,6 +95,11 @@ sealed interface PlayState {
 }
 
 /** True while the phone shows Nyagro in the small floating window. Set by MainActivity. */
+object FullscreenBridge {
+    /** Where the full-screen window stopped, or -1 when nothing is waiting. */
+    var resultPos by mutableLongStateOf(-1L)
+}
+
 object PipState {
     var active by mutableStateOf(false)
 }
@@ -120,31 +125,38 @@ fun PlayerScreen(
     folderLabel: String,
     loadThumb: suspend (String) -> Bitmap?,
     onPlay: (String) -> Unit,
+    onFullscreen: (path: String, name: String, positionMs: Long, speed: Float) -> Unit,
 ) {
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         when (state) {
             is PlayState.Ready -> {
                 var shuffle by remember { mutableStateOf(false) }
-                var full by remember { mutableStateOf(false) }
                 val activity = LocalContext.current.activity()
                 val advance: (() -> Unit)? = when {
                     state.video -> null
                     shuffle && songs.size > 1 -> ({ onPlay(songs.filter { it.id != state.hex }.random().id) })
                     else -> onNext
                 }
-                val live = rememberLive(state) { advance?.invoke() }
-                DisposableEffect(full) {
-                    activity?.requestedOrientation = if (full) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                    onDispose { }
-                }
-                DisposableEffect(Unit) {
-                    onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+                val live = rememberLive(state.path) { advance?.invoke() }
+                // Coming back from the full-screen window: carry on from where it stopped.
+                LaunchedEffect(FullscreenBridge.resultPos) {
+                    val at = FullscreenBridge.resultPos
+                    if (at >= 0) {
+                        live.player.seekTo(at)
+                        live.player.play()
+                        FullscreenBridge.resultPos = -1L
+                    }
                 }
                 val pip = { enterPip(activity) }
                 when {
                     state.video && PipState.active -> VideoOnly(live)
-                    state.video && full -> VideoFull(state, live, onExit = { full = false }, onPip = pip)
-                    state.video -> VideoLayout(state, live, onClose, videos, folderLabel, loadThumb, onPlay, onFull = { full = true }, onPip = pip)
+                    state.video -> VideoLayout(state, live, onClose, videos, folderLabel, loadThumb, onPlay,
+                        onFull = {
+                            live.player.pause()
+                            onFullscreen(state.path, state.name, live.player.currentPosition, live.speed)
+                        },
+                        onPip = pip,
+                    )
                     else -> AudioLayout(state, live, onClose, advance, onPrevious, songs, shuffle, { shuffle = !shuffle }, onPlay)
                 }
             }
@@ -170,7 +182,7 @@ private fun enterPip(activity: Activity?) {
     }
 }
 
-private class Live(val player: ExoPlayer) {
+internal class Live(val player: ExoPlayer) {
     var playing by mutableStateOf(true)
     var position by mutableLongStateOf(0L)
     var duration by mutableLongStateOf(0L)
@@ -192,12 +204,12 @@ private class Live(val player: ExoPlayer) {
 }
 
 @Composable
-private fun rememberLive(state: PlayState.Ready, onEnded: () -> Unit): Live {
+internal fun rememberLive(path: String, onEnded: () -> Unit): Live {
     val context = LocalContext.current
     val endedCb by rememberUpdatedState(onEnded)
-    val live = remember(state.path) {
+    val live = remember(path) {
         val p = ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(Uri.fromFile(File(state.path))))
+            setMediaItem(MediaItem.fromUri(Uri.fromFile(File(path))))
             trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
             prepare()
             playWhenReady = true
@@ -223,16 +235,16 @@ private fun rememberLive(state: PlayState.Ready, onEnded: () -> Unit): Live {
     return live
 }
 
-private val speeds = floatArrayOf(1f, 1.25f, 1.5f, 2f, 0.75f)
-private fun nextSpeed(cur: Float): Float = speeds[(speeds.indexOfFirst { it == cur } + 1) % speeds.size]
-private fun speedLabel(s: Float) = (if (s == s.toInt().toFloat()) "${s.toInt()}.0" else s.toString()) + "×"
-private fun clock(ms: Long): String {
+internal val speeds = floatArrayOf(1f, 1.25f, 1.5f, 2f, 0.75f)
+internal fun nextSpeed(cur: Float): Float = speeds[(speeds.indexOfFirst { it == cur } + 1) % speeds.size]
+internal fun speedLabel(s: Float) = (if (s == s.toInt().toFloat()) "${s.toInt()}.0" else s.toString()) + "×"
+internal fun clock(ms: Long): String {
     val s = (ms / 1000).toInt()
     return "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
 }
 
 @Composable
-private fun SeekBar(fraction: Float, dark: Boolean, onSeek: (Float) -> Unit) {
+internal fun SeekBar(fraction: Float, dark: Boolean, onSeek: (Float) -> Unit) {
     var width by remember { mutableFloatStateOf(1f) }
     val track = if (dark) Color(0x38FFFFFF) else Color(0xFFDCE9F6)
     Box(
@@ -283,7 +295,7 @@ private fun SpeedChip(live: Live) {
 }
 
 @Composable
-private fun playerSurface(live: Live, modifier: Modifier) {
+internal fun playerSurface(live: Live, modifier: Modifier) {
     AndroidView(
         modifier = modifier,
         factory = { ctx -> PlayerView(ctx).apply { player = live.player; useController = false } },
@@ -296,10 +308,21 @@ private fun VideoOnly(live: Live) {
 }
 
 @Composable
-private fun CenterControls(live: Live, big: Dp, small: Dp, gap: Dp, modifier: Modifier = Modifier) {
+private fun TenSeconds(kind: IconKind, label: String, size: Dp, onClick: () -> Unit) {
+    Box(
+        Modifier.size(size).glass(RoundedCornerShape(size / 2)).clickable(onClickLabel = label) { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        NIcon(kind, Color.White, Modifier.size(26.dp))
+        Text("10", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 7.sp, modifier = Modifier.padding(top = 2.dp))
+    }
+}
+
+@Composable
+internal fun CenterControls(live: Live, big: Dp, small: Dp, gap: Dp, modifier: Modifier = Modifier) {
     val player = live.player
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
-        GlassRound(IconKind.Back, "Back 10 seconds", small) { player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0)) }
+        TenSeconds(IconKind.Replay, "Back 10 seconds", small) { player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0)) }
         Box(
             Modifier
                 .size(big)
@@ -309,7 +332,7 @@ private fun CenterControls(live: Live, big: Dp, small: Dp, gap: Dp, modifier: Mo
                 .clickable { if (player.isPlaying) player.pause() else player.play() },
             contentAlignment = Alignment.Center,
         ) { NIcon(if (live.playing) IconKind.Pause else IconKind.PlayTri, NyagroColors.Sky600, Modifier.size(30.dp)) }
-        GlassRound(IconKind.Chevron, "Forward 10 seconds", small) {
+        TenSeconds(IconKind.Forward, "Forward 10 seconds", small) {
             val end = if (live.duration > 0) live.duration else Long.MAX_VALUE
             player.seekTo((player.currentPosition + 10_000).coerceAtMost(end))
         }
@@ -317,7 +340,7 @@ private fun CenterControls(live: Live, big: Dp, small: Dp, gap: Dp, modifier: Mo
 }
 
 @Composable
-private fun GlassChip(icon: IconKind, label: String, onClick: () -> Unit) {
+internal fun GlassChip(icon: IconKind, label: String, onClick: () -> Unit) {
     Row(
         Modifier.height(38.dp).glass(RoundedCornerShape(19.dp)).clickable { onClick() }.padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -391,7 +414,7 @@ private fun VideoLayout(
                 color = NyagroColors.Muted, fontSize = 13.sp,
             )
             Spacer(Modifier.height(14.dp))
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SpeedChip(live)
                 RaisedChip(IconKind.Pip, "Pop-out", onClick = onPip)
                 RaisedChip(IconKind.Fullscreen, "Full screen", onClick = onFull)
@@ -438,7 +461,7 @@ private fun VideoLayout(
 }
 
 @Composable
-private fun VideoFull(state: PlayState.Ready, live: Live, onExit: () -> Unit, onPip: () -> Unit) {
+internal fun VideoFull(name: String, live: Live, onExit: () -> Unit) {
     val player = live.player
     val frac = if (live.duration > 0) live.position.toFloat() / live.duration else 0f
     Box(Modifier.fillMaxSize().background(Color(0xFF06101C))) {
@@ -448,7 +471,7 @@ private fun VideoFull(state: PlayState.Ready, live: Live, onExit: () -> Unit, on
         Row(Modifier.fillMaxWidth().padding(horizontal = 44.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             GlassRound(IconKind.Back, "Exit full screen", 42.dp, onExit)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(state.name, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, maxLines = 1)
+                Text(name, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, maxLines = 1)
                 Text("Decrypted on this phone", color = Color(0xCCFFFFFF), fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
             }
             if (live.hasCaptions) GlassRound(IconKind.Captions, if (live.captionsOn) "Hide captions" else "Show captions", 42.dp) { live.toggleCaptions() }
@@ -463,7 +486,6 @@ private fun VideoFull(state: PlayState.Ready, live: Live, onExit: () -> Unit, on
                         live.speed = nextSpeed(live.speed)
                         player.setPlaybackSpeed(live.speed)
                     }
-                    GlassChip(IconKind.Pip, "Pop-out", onPip)
                     GlassChip(IconKind.Fullscreen, "Exit", onExit)
                 }
             }

@@ -164,6 +164,17 @@ class MainActivity : ComponentActivity() {
                                     onChargingChange = vm::changeChargingOnly,
                                     starred = vm.starred,
                                     onToggleStar = vm::toggleStar,
+                                    onFullscreen = { path, name, pos, speed ->
+                                        unlocking = true
+                                        fullscreenLauncher.launch(
+                                            android.content.Intent(this@MainActivity, app.nyagro.ui.home.FullscreenActivity::class.java)
+                                                .putExtra(app.nyagro.ui.home.FullscreenActivity.EXTRA_PATH, path)
+                                                .putExtra(app.nyagro.ui.home.FullscreenActivity.EXTRA_NAME, name)
+                                                .putExtra(app.nyagro.ui.home.FullscreenActivity.EXTRA_POSITION, pos)
+                                                .putExtra(app.nyagro.ui.home.FullscreenActivity.EXTRA_SPEED, speed)
+                                                .putExtra(app.nyagro.ui.home.FullscreenActivity.EXTRA_SECURE, vm.blockScreenshots),
+                                        )
+                                    },
                                 )
                             }
                         }
@@ -182,6 +193,11 @@ class MainActivity : ComponentActivity() {
         if (r.resultCode == RESULT_OK) lockedState.value = false
     }
     private var unlocking = false
+
+    private val fullscreenLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        unlocking = false
+        app.nyagro.ui.home.FullscreenBridge.resultPos = r.data?.getLongExtra(app.nyagro.ui.home.FullscreenActivity.EXTRA_POSITION, 0L) ?: 0L
+    }
 
     private val vaultLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         unlocking = false

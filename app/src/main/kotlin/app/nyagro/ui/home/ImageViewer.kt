@@ -17,6 +17,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.Dp
 import app.nyagro.storage.ByteFormat
+import app.nyagro.transfer.FileItem
 import app.nyagro.ui.components.IconKind
 import app.nyagro.ui.components.NIcon
 import app.nyagro.ui.theme.NyagroColors
@@ -76,11 +77,19 @@ fun GlassRound(kind: IconKind, label: String, size: Dp = 46.dp, onClick: () -> U
 
 /** Full-screen image view. The picture is decrypted in memory only and never written to a file. */
 @Composable
-fun ImageViewer(state: ViewerState, onClose: () -> Unit, starred: Boolean, onToggleStar: () -> Unit, onDownload: (String) -> Unit, onDelete: (String) -> Unit) {
+fun ImageViewer(
+    state: ViewerState,
+    images: List<FileItem>,
+    loadThumb: suspend (String) -> Bitmap?,
+    onOpen: (String) -> Unit,
+    onClose: () -> Unit,
+    starred: Boolean, onToggleStar: () -> Unit, onDownload: (String) -> Unit,
+    onDelete: (String) -> Unit,
+) {
     var zoom by remember { mutableFloatStateOf(1f) }
     var confirm by remember { mutableStateOf(false) }
     val ready = state as? ViewerState.Ready
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().background(Color(0xFF06101C))) {
             when (state) {
                 is ViewerState.Loading -> Column(
@@ -98,6 +107,7 @@ fun ImageViewer(state: ViewerState, onClose: () -> Unit, starred: Boolean, onTog
                 )
                 is ViewerState.Ready -> Zoomable(state.bitmap) { zoom = it }
             }
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(330.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xDB06101C)))))
             Box(Modifier.fillMaxWidth().height(170.dp).background(Brush.verticalGradient(listOf(Color(0xB806101C), Color.Transparent))))
             Row(
                 Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -124,6 +134,36 @@ fun ImageViewer(state: ViewerState, onClose: () -> Unit, starred: Boolean, onTog
                     modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp)
                         .glass(RoundedCornerShape(13.dp)).padding(horizontal = 14.dp, vertical = 5.dp),
                 )
+                val at = images.indexOfFirst { it.id == ready.hex }
+                if (at >= 0 && images.size > 1) {
+                    Column(
+                        Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 112.dp).fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            "${at + 1} / ${images.size}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                            modifier = Modifier.glass(RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 6.dp),
+                        )
+                        val from = (at - 3).coerceAtLeast(0)
+                        val to = (from + 7).coerceAtMost(images.size)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            images.subList(from, to).forEach { im ->
+                                val on = im.id == ready.hex
+                                val s = if (on) 56.dp else 44.dp
+                                ThumbImage(
+                                    im.id, im.hasThumb, "", loadThumb,
+                                    Modifier.size(s)
+                                        .graphicsLayer { alpha = if (on) 1f else 0.7f }
+                                        .clip(RoundedCornerShape(if (on) 16.dp else 13.dp))
+                                        .border(if (on) 2.dp else 1.dp, if (on) Color.White else Color(0x40FFFFFF), RoundedCornerShape(if (on) 16.dp else 13.dp))
+                                        .background(Color(0xFF1B2E57))
+                                        .clickable(enabled = !on) { onOpen(im.id) },
+                                )
+                            }
+                        }
+                    }
+                }
                 Row(
                     Modifier
                         .align(Alignment.BottomCenter)

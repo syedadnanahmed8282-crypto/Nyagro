@@ -80,7 +80,7 @@ fun FileDetails(
         else -> Brush.linearGradient(listOf(Color(0xFFDDEBF7), Color(0xFF9DB8D3)))
     }
     val added = SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(file.createdAtMillis))
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(
             Modifier
                 .fillMaxSize()

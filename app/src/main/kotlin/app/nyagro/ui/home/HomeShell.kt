@@ -108,6 +108,7 @@ fun HomeShell(
     onChargingChange: (Boolean) -> Unit,
     starred: Set<String>,
     onToggleStar: (String) -> Unit,
+    onFullscreen: (String, String, Long, Float) -> Unit,
 ) {
     val everything = files
     val files = remember(everything) { everything.filter { !it.inVault() } }
@@ -229,7 +230,11 @@ fun HomeShell(
     }
     if (viewer != null) {
         ImageViewer(
-            viewer, onCloseViewer,
+            viewer,
+            images = (if (vaultOpen) everything else files).filter { it.mime.startsWith("image/") }.sortedByDescending { it.createdAtMillis },
+            loadThumb = loadThumb,
+            onOpen = onOpenImage,
+            onClose = onCloseViewer,
             starred = (viewer as? ViewerState.Ready)?.hex?.let { it in starred } ?: false,
             onToggleStar = { (viewer as? ViewerState.Ready)?.hex?.let(onToggleStar) },
             onDownload = { hex -> savingOne = hex; oneSaver.launch(viewer.name) },
@@ -253,6 +258,7 @@ fun HomeShell(
             folderLabel = current?.folder?.let { if (it.isEmpty()) "" else if (it.startsWith(".vault")) "Private vault" else it.substringAfterLast('/') } ?: "",
             loadThumb = loadThumb,
             onPlay = onPlay,
+            onFullscreen = onFullscreen,
         )
     }
 }
