@@ -111,6 +111,12 @@ fun HomeShell(
     val files = remember(everything) { everything.filter { !it.inVault() } }
     var pendingDownload by remember { mutableStateOf<List<String>>(emptyList()) }
     var noLock by remember { mutableStateOf(false) }
+    var savingOne by remember { mutableStateOf<String?>(null) }
+    val oneSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri: Uri? ->
+        val which = savingOne
+        savingOne = null
+        if (uri != null && which != null) onSave(which, uri)
+    }
     val treePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
         if (uri != null && pendingDownload.isNotEmpty()) onSaveMany(pendingDownload, uri)
         pendingDownload = emptyList()
@@ -217,7 +223,13 @@ fun HomeShell(
             confirmButton = { TextButton(onClick = { noLock = false }) { Text("OK") } },
         )
     }
-    if (viewer != null) ImageViewer(viewer, onCloseViewer)
+    if (viewer != null) {
+        ImageViewer(
+            viewer, onCloseViewer,
+            onDownload = { hex -> savingOne = hex; oneSaver.launch(viewer.name) },
+            onDelete = onDelete,
+        )
+    }
     if (player != null) {
         // Music: next and previous move through the stored audio files in name order.
         val songs = everything.filter { it.mime.startsWith("audio/") }.sortedBy { it.name.lowercase() }

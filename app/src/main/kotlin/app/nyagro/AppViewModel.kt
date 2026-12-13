@@ -312,7 +312,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val bytes = sink.toByteArray()
                 val bitmap = withContext(Dispatchers.Default) { decodeScaled(bytes) }
                     ?: throw IOException("This file could not be shown as a picture. Use Save instead.")
-                _viewer.value = ViewerState.Ready(item.name, bitmap)
+                _viewer.value = ViewerState.Ready(item.name, bitmap, hex, item.size)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: TdException) {
@@ -926,7 +926,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     }
                 }
-                _player.value = PlayState.Ready(item.name, file.absolutePath, video, hex)
+                _player.value = PlayState.Ready(item.name, file.absolutePath, video, hex, item.size)
             } catch (e: CancellationException) {
                 target?.delete()
                 throw e

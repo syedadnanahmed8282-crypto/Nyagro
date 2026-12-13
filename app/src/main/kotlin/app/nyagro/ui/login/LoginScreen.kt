@@ -61,7 +61,7 @@ import app.nyagro.telegram.AuthState
 import app.nyagro.telegram.Countries
 import app.nyagro.telegram.Country
 import app.nyagro.telegram.PhoneFormat
-import app.nyagro.ui.components.NyagroMark
+import app.nyagro.ui.components.NyagroLogoTile
 import app.nyagro.ui.components.PrimaryButton
 import app.nyagro.ui.theme.NyagroColors
 import app.nyagro.ui.theme.pageBackground
@@ -99,15 +99,7 @@ fun LoginScreen(
             .verticalScroll(rememberScrollState())
             .padding(start = 24.dp, end = 24.dp, top = 40.dp, bottom = 24.dp),
     ) {
-        Box(
-            Modifier
-                .size(72.dp)
-                .shadow(16.dp, RoundedCornerShape(24.dp), clip = false, ambientColor = Color(0x441573CF), spotColor = Color(0x771573CF))
-                .clip(RoundedCornerShape(24.dp))
-                .background(Color.White)
-                .border(1.dp, Color(0xFFE3EEF9), RoundedCornerShape(24.dp)),
-            contentAlignment = Alignment.Center,
-        ) { NyagroMark(Modifier.size(52.dp)) }
+        NyagroLogoTile(72.dp)
         Spacer(Modifier.height(28.dp))
         AnimatedContent(
             targetState = auth,

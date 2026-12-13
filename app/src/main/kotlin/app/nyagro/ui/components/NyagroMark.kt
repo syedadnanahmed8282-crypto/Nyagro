@@ -1,6 +1,16 @@
 package app.nyagro.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -14,7 +24,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.translate
 import app.nyagro.ui.theme.NyagroColors
 
 /** The banyan mark: a cloud canopy with aerial roots hanging down and roots below. Drawn on a 64 unit grid. */
@@ -31,18 +40,14 @@ fun NyagroMark(modifier: Modifier = Modifier) {
                 addOval(Rect(center = Offset(50f, 31f), radius = 6.5f))
                 addRoundRect(RoundRect(left = 12f, top = 28f, right = 55f, bottom = 38f, cornerRadius = CornerRadius(5f)))
             }
-            // soft shadow under the canopy, then the canopy with a light top and a deeper bottom
-            translate(top = 2.5f) { drawPath(canopy, Color(0x442E90E8)) }
             drawPath(
                 canopy,
                 Brush.verticalGradient(
-                    listOf(Color(0xFFC4E8FF), Color(0xFF2E90E8)),
-                    startY = 7f,
-                    endY = 38f,
+                    listOf(Color(0xFF9AD6FF), Color(0xFF2E90E8)),
+                    startY = 0f,
+                    endY = 64f,
                 ),
             )
-            // a thin highlight along the top of the cloud gives it a little depth
-            drawPath(canopy, Color(0x55FFFFFF), style = Stroke(width = 0.8f))
 
             val stroke = Stroke(width = 1.7f, cap = StrokeCap.Round)
             val root = NyagroColors.Navy
@@ -74,4 +79,19 @@ fun NyagroMark(modifier: Modifier = Modifier) {
             drawPath(trunk, root)
         }
     }
+}
+
+/** The mark on its raised white tile, exactly as the brand board shows it. Use this wherever the logo stands alone. */
+@Composable
+fun NyagroLogoTile(size: Dp, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(size * 0.285f)
+    Box(
+        modifier
+            .size(size)
+            .shadow(size * 0.18f, shape, clip = false, ambientColor = Color(0x331573CF), spotColor = Color(0x661573CF))
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF1F8FF))))
+            .border(1.dp, Color(0xFFE3EEF9), shape),
+        contentAlignment = Alignment.Center,
+    ) { NyagroMark(Modifier.size(size * 0.71f)) }
 }

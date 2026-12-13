@@ -31,7 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.nyagro.ui.components.NyagroMark
+import app.nyagro.ui.components.NyagroLogoTile
 import app.nyagro.ui.components.PrimaryButton
 import app.nyagro.ui.theme.NyagroColors
 
@@ -67,7 +67,7 @@ fun RestoreScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 20.dp),
     ) {
-        NyagroMark(Modifier.size(44.dp))
+        NyagroLogoTile(52.dp)
         Spacer(Modifier.height(20.dp))
         Text("Welcome back", style = MaterialTheme.typography.headlineLarge, color = NyagroColors.Ink)
         Spacer(Modifier.height(10.dp))

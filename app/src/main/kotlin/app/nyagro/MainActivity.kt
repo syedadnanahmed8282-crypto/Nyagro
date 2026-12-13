@@ -16,7 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
-import app.nyagro.ui.components.NyagroMark
+import app.nyagro.ui.components.NyagroLogoTile
 import app.nyagro.ui.components.PrimaryButton
 import app.nyagro.ui.theme.NyagroColors
 import android.os.Bundle
@@ -65,7 +65,7 @@ class MainActivity : ComponentActivity() {
                 val channel by vm.channelState.collectAsState()
                 val uploads by vm.uploads.collectAsState()
                 val files by vm.files.collectAsState()
-                androidx.compose.runtime.LaunchedEffect(vm.blockScreenshots) {
+                androidx.compose.runtime.LaunchedEffect(vm.blockScreenshots, vm.stage) {
                     if (vm.blockScreenshots) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
                     else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
                 }
@@ -244,7 +244,7 @@ private fun LockScreen(onUnlock: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        NyagroMark(Modifier.size(72.dp))
+        NyagroLogoTile(104.dp)
         Spacer(Modifier.height(24.dp))
         Text("Nyagro is locked", style = MaterialTheme.typography.headlineMedium, color = NyagroColors.Ink)
         Spacer(Modifier.height(24.dp))

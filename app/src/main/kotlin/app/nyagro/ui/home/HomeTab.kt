@@ -54,6 +54,7 @@ import app.nyagro.transfer.NOTE_MIME
 import app.nyagro.ui.components.IconChip
 import app.nyagro.ui.components.IconKind
 import app.nyagro.ui.components.NIcon
+import app.nyagro.ui.components.NyagroLogoTile
 import app.nyagro.ui.components.NyagroMark
 import app.nyagro.ui.components.typeStyle
 import app.nyagro.ui.theme.NyagroColors
@@ -108,7 +109,7 @@ fun HomeTab(
 
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp)) {
         Row(Modifier.fillMaxWidth().height(46.dp), verticalAlignment = Alignment.CenterVertically) {
-            NyagroMark(Modifier.size(36.dp))
+            NyagroLogoTile(40.dp)
             Spacer(Modifier.width(10.dp))
             Text("Nyagro", color = NyagroColors.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, letterSpacing = (-0.5).sp, modifier = Modifier.weight(1f))
             Box(
