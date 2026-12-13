@@ -76,7 +76,7 @@ fun GlassRound(kind: IconKind, label: String, size: Dp = 46.dp, onClick: () -> U
 
 /** Full-screen image view. The picture is decrypted in memory only and never written to a file. */
 @Composable
-fun ImageViewer(state: ViewerState, onClose: () -> Unit, onDownload: (String) -> Unit, onDelete: (String) -> Unit) {
+fun ImageViewer(state: ViewerState, onClose: () -> Unit, starred: Boolean, onToggleStar: () -> Unit, onDownload: (String) -> Unit, onDelete: (String) -> Unit) {
     var zoom by remember { mutableFloatStateOf(1f) }
     var confirm by remember { mutableStateOf(false) }
     val ready = state as? ViewerState.Ready
@@ -136,6 +136,7 @@ fun ImageViewer(state: ViewerState, onClose: () -> Unit, onDownload: (String) ->
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ViewerAction(IconKind.Download, "Download", Modifier.weight(1f)) { if (ready.hex.isNotEmpty()) onDownload(ready.hex) }
+                    ViewerAction(if (starred) IconKind.StarFill else IconKind.Star, if (starred) "Starred" else "Star", Modifier.weight(1f), onToggleStar)
                     ViewerAction(IconKind.Trash, "Delete", Modifier.weight(1f)) { if (ready.hex.isNotEmpty()) confirm = true }
                 }
             }

@@ -106,6 +106,8 @@ fun HomeShell(
     onWifiChange: (Boolean) -> Unit,
     chargingOnly: Boolean,
     onChargingChange: (Boolean) -> Unit,
+    starred: Set<String>,
+    onToggleStar: (String) -> Unit,
 ) {
     val everything = files
     val files = remember(everything) { everything.filter { !it.inVault() } }
@@ -164,6 +166,8 @@ fun HomeShell(
                         vaultOpen = vaultOpen,
                         vaultAvailable = vaultAvailable,
                         onToggleVault = onToggleVault,
+                        starred = starred,
+                        onToggleStar = onToggleStar,
                     )
                     Tab.Gallery -> GalleryTab(
                         files, loadThumb, onOpenImage, onPlay, onDelete,
@@ -226,6 +230,8 @@ fun HomeShell(
     if (viewer != null) {
         ImageViewer(
             viewer, onCloseViewer,
+            starred = (viewer as? ViewerState.Ready)?.hex?.let { it in starred } ?: false,
+            onToggleStar = { (viewer as? ViewerState.Ready)?.hex?.let(onToggleStar) },
             onDownload = { hex -> savingOne = hex; oneSaver.launch(viewer.name) },
             onDelete = onDelete,
         )
@@ -234,10 +240,19 @@ fun HomeShell(
         // Music: next and previous move through the stored audio files in name order.
         val songs = everything.filter { it.mime.startsWith("audio/") }.sortedBy { it.name.lowercase() }
         val at = (player as? PlayState.Ready)?.let { r -> songs.indexOfFirst { it.id == r.hex } } ?: -1
+        val current = (player as? PlayState.Ready)?.hex?.let { h -> everything.firstOrNull { it.id == h } }
+        val sameFolder = current?.let { c ->
+            everything.filter { it.mime.startsWith("video/") && it.folder == c.folder && it.id != c.id }.sortedBy { it.name.lowercase() }
+        }.orEmpty()
         PlayerScreen(
             player, onClosePlayer,
             onNext = if (at >= 0 && at < songs.lastIndex) ({ onPlay(songs[at + 1].id) }) else null,
             onPrevious = if (at > 0) ({ onPlay(songs[at - 1].id) }) else null,
+            songs = songs,
+            videos = sameFolder,
+            folderLabel = current?.folder?.let { if (it.isEmpty()) "" else if (it.startsWith(".vault")) "Private vault" else it.substringAfterLast('/') } ?: "",
+            loadThumb = loadThumb,
+            onPlay = onPlay,
         )
     }
 }

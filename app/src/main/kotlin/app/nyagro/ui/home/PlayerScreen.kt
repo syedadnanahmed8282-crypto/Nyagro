@@ -45,7 +45,27 @@ import app.nyagro.ui.theme.pageBackground
 import app.nyagro.ui.theme.raised
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.fillMaxHeight
+import android.app.Activity
+import android.app.PictureInPictureParams
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
+import android.util.Rational
+import androidx.media3.common.C
+import androidx.media3.common.Tracks
+import app.nyagro.transfer.FileItem
+import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
@@ -74,15 +94,60 @@ sealed interface PlayState {
     data class Error(override val name: String, val message: String) : PlayState
 }
 
+/** True while the phone shows Nyagro in the small floating window. Set by MainActivity. */
+object PipState {
+    var active by mutableStateOf(false)
+}
+
+private tailrec fun Context.activity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.activity()
+    else -> null
+}
+
 /**
  * Full-screen player for a video or a song. The file was decrypted into a private temporary file that the app
- * removes when this screen closes. [onNext] and [onPrevious] are null when there is nothing to jump to.
+ * removes when this screen closes. [songs] and [videos] feed the "Up next" lists.
  */
 @Composable
-fun PlayerScreen(state: PlayState, onClose: () -> Unit, onNext: (() -> Unit)?, onPrevious: (() -> Unit)?) {
+fun PlayerScreen(
+    state: PlayState,
+    onClose: () -> Unit,
+    onNext: (() -> Unit)?,
+    onPrevious: (() -> Unit)?,
+    songs: List<FileItem>,
+    videos: List<FileItem>,
+    folderLabel: String,
+    loadThumb: suspend (String) -> Bitmap?,
+    onPlay: (String) -> Unit,
+) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         when (state) {
-            is PlayState.Ready -> if (state.video) VideoLayout(state, onClose) else AudioLayout(state, onClose, onNext, onPrevious)
+            is PlayState.Ready -> {
+                var shuffle by remember { mutableStateOf(false) }
+                var full by remember { mutableStateOf(false) }
+                val activity = LocalContext.current.activity()
+                val advance: (() -> Unit)? = when {
+                    state.video -> null
+                    shuffle && songs.size > 1 -> ({ onPlay(songs.filter { it.id != state.hex }.random().id) })
+                    else -> onNext
+                }
+                val live = rememberLive(state) { advance?.invoke() }
+                DisposableEffect(full) {
+                    activity?.requestedOrientation = if (full) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    onDispose { }
+                }
+                DisposableEffect(Unit) {
+                    onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+                }
+                val pip = { enterPip(activity) }
+                when {
+                    state.video && PipState.active -> VideoOnly(live)
+                    state.video && full -> VideoFull(state, live, onExit = { full = false }, onPip = pip)
+                    state.video -> VideoLayout(state, live, onClose, videos, folderLabel, loadThumb, onPlay, onFull = { full = true }, onPip = pip)
+                    else -> AudioLayout(state, live, onClose, advance, onPrevious, songs, shuffle, { shuffle = !shuffle }, onPlay)
+                }
+            }
             else -> Box(Modifier.fillMaxSize().pageBackground(PageKind.Top)) {
                 Box(Modifier.statusBarsPadding().padding(16.dp)) { RoundIconButton(IconKind.Back, "Back", onClose) }
                 when (state) {
@@ -98,11 +163,32 @@ fun PlayerScreen(state: PlayState, onClose: () -> Unit, onNext: (() -> Unit)?, o
     }
 }
 
+private fun enterPip(activity: Activity?) {
+    try {
+        activity?.enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
+    } catch (_: Exception) {
+    }
+}
+
 private class Live(val player: ExoPlayer) {
     var playing by mutableStateOf(true)
     var position by mutableLongStateOf(0L)
     var duration by mutableLongStateOf(0L)
     var speed by mutableFloatStateOf(1f)
+    var hasCaptions by mutableStateOf(false)
+    var captionsOn by mutableStateOf(false)
+    var repeatOne by mutableStateOf(false)
+
+    fun toggleCaptions() {
+        captionsOn = !captionsOn
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !captionsOn).build()
+    }
+
+    fun toggleRepeat() {
+        repeatOne = !repeatOne
+        player.repeatMode = if (repeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+    }
 }
 
 @Composable
@@ -112,6 +198,7 @@ private fun rememberLive(state: PlayState.Ready, onEnded: () -> Unit): Live {
     val live = remember(state.path) {
         val p = ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(Uri.fromFile(File(state.path))))
+            trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
             prepare()
             playWhenReady = true
         }
@@ -121,6 +208,7 @@ private fun rememberLive(state: PlayState.Ready, onEnded: () -> Unit): Live {
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState == Player.STATE_ENDED) endedCb()
                 }
+                override fun onTracksChanged(tracks: Tracks) { l.hasCaptions = tracks.containsType(C.TRACK_TYPE_TEXT) }
             })
         }
     }
@@ -179,84 +267,6 @@ private fun SeekBar(fraction: Float, dark: Boolean, onSeek: (Float) -> Unit) {
 }
 
 @Composable
-private fun VideoLayout(state: PlayState.Ready, onClose: () -> Unit) {
-    val live = rememberLive(state) { }
-    val player = live.player
-    val frac = if (live.duration > 0) live.position.toFloat() / live.duration else 0f
-    Column(Modifier.fillMaxSize().pageBackground(PageKind.Top)) {
-        val panel = RoundedCornerShape(bottomStart = 30.dp, bottomEnd = 30.dp)
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(316.dp)
-                .shadow(20.dp, panel, clip = false, ambientColor = Color(0x660B2540), spotColor = Color(0x880B2540))
-                .clip(panel)
-                .background(Color(0xFF06101C)),
-        ) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { ctx -> PlayerView(ctx).apply { this.player = player; useController = false } },
-            )
-            Box(Modifier.fillMaxWidth().height(120.dp).background(Brush.verticalGradient(listOf(Color(0xB306101C), Color.Transparent))))
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(140.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC06101C)))))
-            Box(Modifier.statusBarsPadding().padding(start = 16.dp, top = 8.dp)) { GlassRound(IconKind.Back, "Back", 44.dp, onClose) }
-            Row(
-                Modifier.align(Alignment.Center).padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(34.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                GlassRound(IconKind.Back, "Back 10 seconds", 52.dp) { player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0)) }
-                Box(
-                    Modifier
-                        .size(72.dp)
-                        .shadow(16.dp, RoundedCornerShape(36.dp))
-                        .clip(RoundedCornerShape(36.dp))
-                        .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFD3E7FB))))
-                        .clickable { if (player.isPlaying) player.pause() else player.play() },
-                    contentAlignment = Alignment.Center,
-                ) { NIcon(if (live.playing) IconKind.Pause else IconKind.PlayTri, NyagroColors.Sky600, Modifier.size(30.dp)) }
-                GlassRound(IconKind.Chevron, "Forward 10 seconds", 52.dp) {
-                    val end = if (live.duration > 0) live.duration else Long.MAX_VALUE
-                    player.seekTo((player.currentPosition + 10_000).coerceAtMost(end))
-                }
-            }
-            Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 18.dp, vertical = 14.dp)) {
-                SeekBar(frac, dark = true) { if (live.duration > 0) player.seekTo((it * live.duration).toLong()) }
-                Row(Modifier.fillMaxWidth()) {
-                    Text(clock(live.position), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                    Text("-" + clock((live.duration - live.position).coerceAtLeast(0)), color = Color(0xBFFFFFFF), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                }
-            }
-        }
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp)) {
-            Text(state.name, color = NyagroColors.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-0.5).sp, maxLines = 2)
-            Text(
-                listOfNotNull(state.size.takeIf { it > 0 }?.let { ByteFormat.size(it) }, live.duration.takeIf { it > 0 }?.let { clock(it) }).joinToString(" · "),
-                color = NyagroColors.Muted, fontSize = 13.sp,
-            )
-            Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SpeedChip(live)
-            }
-            Spacer(Modifier.height(16.dp))
-            val card = RoundedCornerShape(24.dp)
-            Column(Modifier.fillMaxWidth().raised(card).padding(horizontal = 16.dp, vertical = 14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    NIcon(IconKind.Lock, NyagroColors.Sky600, Modifier.size(17.dp))
-                    Spacer(Modifier.width(7.dp))
-                    Text("Decrypted on this phone", color = NyagroColors.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
-                }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "The whole video was decrypted and checked before it started. The temporary copy is deleted when you close the player.",
-                    color = NyagroColors.Muted, fontSize = 12.sp, lineHeight = 16.sp,
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun SpeedChip(live: Live) {
     val shape = RoundedCornerShape(19.dp)
     Row(
@@ -273,11 +283,219 @@ private fun SpeedChip(live: Live) {
 }
 
 @Composable
-private fun AudioLayout(state: PlayState.Ready, onClose: () -> Unit, onNext: (() -> Unit)?, onPrevious: (() -> Unit)?) {
-    val live = rememberLive(state) { onNext?.invoke() }
+private fun playerSurface(live: Live, modifier: Modifier) {
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx -> PlayerView(ctx).apply { player = live.player; useController = false } },
+    )
+}
+
+@Composable
+private fun VideoOnly(live: Live) {
+    Box(Modifier.fillMaxSize().background(Color.Black)) { playerSurface(live, Modifier.fillMaxSize()) }
+}
+
+@Composable
+private fun CenterControls(live: Live, big: Dp, small: Dp, gap: Dp, modifier: Modifier = Modifier) {
+    val player = live.player
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
+        GlassRound(IconKind.Back, "Back 10 seconds", small) { player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0)) }
+        Box(
+            Modifier
+                .size(big)
+                .shadow(16.dp, RoundedCornerShape(big / 2))
+                .clip(RoundedCornerShape(big / 2))
+                .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFD3E7FB))))
+                .clickable { if (player.isPlaying) player.pause() else player.play() },
+            contentAlignment = Alignment.Center,
+        ) { NIcon(if (live.playing) IconKind.Pause else IconKind.PlayTri, NyagroColors.Sky600, Modifier.size(30.dp)) }
+        GlassRound(IconKind.Chevron, "Forward 10 seconds", small) {
+            val end = if (live.duration > 0) live.duration else Long.MAX_VALUE
+            player.seekTo((player.currentPosition + 10_000).coerceAtMost(end))
+        }
+    }
+}
+
+@Composable
+private fun GlassChip(icon: IconKind, label: String, onClick: () -> Unit) {
+    Row(
+        Modifier.height(38.dp).glass(RoundedCornerShape(19.dp)).clickable { onClick() }.padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        NIcon(icon, Color.White, Modifier.size(17.dp))
+        Spacer(Modifier.width(7.dp))
+        Text(label, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun RaisedChip(icon: IconKind, label: String, active: Boolean = false, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(19.dp)
+    Row(
+        Modifier.height(38.dp).raised(shape, 6.dp).clip(shape).clickable { onClick() }.padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        NIcon(icon, NyagroColors.Sky600, Modifier.size(17.dp))
+        Spacer(Modifier.width(7.dp))
+        Text(label, color = if (active) NyagroColors.Sky600 else NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun VideoLayout(
+    state: PlayState.Ready,
+    live: Live,
+    onClose: () -> Unit,
+    videos: List<FileItem>,
+    folderLabel: String,
+    loadThumb: suspend (String) -> Bitmap?,
+    onPlay: (String) -> Unit,
+    onFull: () -> Unit,
+    onPip: () -> Unit,
+) {
+    val player = live.player
+    val frac = if (live.duration > 0) live.position.toFloat() / live.duration else 0f
+    Column(Modifier.fillMaxSize().pageBackground(PageKind.Top).verticalScroll(rememberScrollState())) {
+        val panel = RoundedCornerShape(bottomStart = 30.dp, bottomEnd = 30.dp)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(316.dp)
+                .shadow(20.dp, panel, clip = false, ambientColor = Color(0x660B2540), spotColor = Color(0x880B2540))
+                .clip(panel)
+                .background(Color(0xFF06101C)),
+        ) {
+            playerSurface(live, Modifier.fillMaxSize())
+            Box(Modifier.fillMaxWidth().height(120.dp).background(Brush.verticalGradient(listOf(Color(0xB306101C), Color.Transparent))))
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(140.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC06101C)))))
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                GlassRound(IconKind.Back, "Back", 44.dp, onClose)
+                Spacer(Modifier.weight(1f))
+                if (live.hasCaptions) {
+                    GlassRound(IconKind.Captions, if (live.captionsOn) "Hide captions" else "Show captions", 44.dp) { live.toggleCaptions() }
+                }
+            }
+            CenterControls(live, 72.dp, 52.dp, 34.dp, Modifier.align(Alignment.Center).padding(top = 8.dp))
+            Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 18.dp, vertical = 14.dp)) {
+                SeekBar(frac, dark = true) { if (live.duration > 0) player.seekTo((it * live.duration).toLong()) }
+                Row(Modifier.fillMaxWidth()) {
+                    Text(clock(live.position), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Text("-" + clock((live.duration - live.position).coerceAtLeast(0)), color = Color(0xBFFFFFFF), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+            }
+        }
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 24.dp)) {
+            Text(state.name, color = NyagroColors.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-0.5).sp, maxLines = 2)
+            Text(
+                listOfNotNull(state.size.takeIf { it > 0 }?.let { ByteFormat.size(it) }, live.duration.takeIf { it > 0 }?.let { clock(it) }, folderLabel.takeIf { it.isNotEmpty() }).joinToString(" · "),
+                color = NyagroColors.Muted, fontSize = 13.sp,
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SpeedChip(live)
+                RaisedChip(IconKind.Pip, "Pop-out", onClick = onPip)
+                RaisedChip(IconKind.Fullscreen, "Full screen", onClick = onFull)
+            }
+            Spacer(Modifier.height(16.dp))
+            val card = RoundedCornerShape(24.dp)
+            Column(Modifier.fillMaxWidth().raised(card).padding(horizontal = 16.dp, vertical = 14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    NIcon(IconKind.Lock, NyagroColors.Sky600, Modifier.size(17.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text("Decrypted on this phone", color = NyagroColors.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "The whole video was decrypted and checked before it started. The temporary copy is deleted when you close the player.",
+                    color = NyagroColors.Muted, fontSize = 12.sp, lineHeight = 16.sp,
+                )
+            }
+            if (videos.isNotEmpty()) {
+                Spacer(Modifier.height(16.dp))
+                Text(if (folderLabel.isEmpty()) "Up next" else "Up next in $folderLabel", color = NyagroColors.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+                Spacer(Modifier.height(4.dp))
+                videos.take(8).forEach { v ->
+                    Row(
+                        Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(14.dp)).clickable { onPlay(v.id) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ThumbImage(
+                            v.id, v.hasThumb, "",
+                            loadThumb,
+                            Modifier.size(width = 92.dp, height = 52.dp).clip(RoundedCornerShape(14.dp))
+                                .background(Brush.linearGradient(listOf(Color(0xFF9AB4F4), Color(0xFF3446B8)))),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(v.name, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
+                            Text(ByteFormat.size(v.size), color = NyagroColors.Muted, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VideoFull(state: PlayState.Ready, live: Live, onExit: () -> Unit, onPip: () -> Unit) {
+    val player = live.player
+    val frac = if (live.duration > 0) live.position.toFloat() / live.duration else 0f
+    Box(Modifier.fillMaxSize().background(Color(0xFF06101C))) {
+        playerSurface(live, Modifier.fillMaxSize())
+        Box(Modifier.fillMaxWidth().height(110.dp).background(Brush.verticalGradient(listOf(Color(0xB806101C), Color.Transparent))))
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xD106101C)))))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 44.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            GlassRound(IconKind.Back, "Exit full screen", 42.dp, onExit)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(state.name, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, maxLines = 1)
+                Text("Decrypted on this phone", color = Color(0xCCFFFFFF), fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+            }
+            if (live.hasCaptions) GlassRound(IconKind.Captions, if (live.captionsOn) "Hide captions" else "Show captions", 42.dp) { live.toggleCaptions() }
+        }
+        CenterControls(live, 78.dp, 56.dp, 48.dp, Modifier.align(Alignment.Center))
+        Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 44.dp, vertical = 16.dp)) {
+            SeekBar(frac, dark = true) { if (live.duration > 0) player.seekTo((it * live.duration).toLong()) }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("${clock(live.position)} / ${clock(live.duration)}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlassChip(IconKind.Arrow, speedLabel(live.speed)) {
+                        live.speed = nextSpeed(live.speed)
+                        player.setPlaybackSpeed(live.speed)
+                    }
+                    GlassChip(IconKind.Pip, "Pop-out", onPip)
+                    GlassChip(IconKind.Fullscreen, "Exit", onExit)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AudioLayout(
+    state: PlayState.Ready,
+    live: Live,
+    onClose: () -> Unit,
+    onNext: (() -> Unit)?,
+    onPrevious: (() -> Unit)?,
+    songs: List<FileItem>,
+    shuffle: Boolean,
+    onShuffle: () -> Unit,
+    onPlay: (String) -> Unit,
+) {
     val player = live.player
     val frac = if (live.duration > 0) live.position.toFloat() / live.duration else 0f
     val title = state.name.substringBeforeLast('.')
+    var showQueue by remember { mutableStateOf(false) }
+    var timerMenu by remember { mutableStateOf(false) }
+    var sleepMinutes by remember { mutableIntStateOf(0) }
+    LaunchedEffect(sleepMinutes, state.path) {
+        if (sleepMinutes > 0) {
+            delay(sleepMinutes * 60_000L)
+            player.pause()
+            sleepMinutes = 0
+        }
+    }
     Column(
         Modifier.fillMaxSize().pageBackground(PageKind.Blobs).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -337,9 +555,11 @@ private fun AudioLayout(state: PlayState.Ready, onClose: () -> Unit, onNext: (()
                 Text(clock(live.duration), color = NyagroColors.Muted, fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }
         }
-        Spacer(Modifier.weight(1f))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            SpeedChip(live)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(52.dp).clip(RoundedCornerShape(26.dp)).clickable { onShuffle() }, contentAlignment = Alignment.Center) {
+                NIcon(IconKind.Shuffle, if (shuffle) NyagroColors.Sky600 else NyagroColors.Muted, Modifier.size(24.dp))
+            }
             Box(
                 Modifier.size(52.dp).clip(RoundedCornerShape(26.dp)).then(if (onPrevious != null) Modifier.clickable { onPrevious() } else Modifier),
                 contentAlignment = Alignment.Center,
@@ -357,8 +577,48 @@ private fun AudioLayout(state: PlayState.Ready, onClose: () -> Unit, onNext: (()
                 Modifier.size(52.dp).clip(RoundedCornerShape(26.dp)).then(if (onNext != null) Modifier.clickable { onNext() } else Modifier),
                 contentAlignment = Alignment.Center,
             ) { NIcon(IconKind.Chevron, if (onNext != null) NyagroColors.Ink else NyagroColors.NavInactive, Modifier.size(28.dp)) }
-            Spacer(Modifier.size(52.dp))
+            Box(Modifier.size(52.dp).clip(RoundedCornerShape(26.dp)).clickable { live.toggleRepeat() }, contentAlignment = Alignment.Center) {
+                NIcon(IconKind.Repeat, if (live.repeatOne) NyagroColors.Sky600 else NyagroColors.Muted, Modifier.size(24.dp))
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
+            RaisedChip(IconKind.List, "Up next") { showQueue = true }
+            Box {
+                RaisedChip(IconKind.Timer, if (sleepMinutes > 0) "Sleep in ${sleepMinutes}m" else "Sleep timer", active = sleepMinutes > 0) { timerMenu = true }
+                DropdownMenu(expanded = timerMenu, onDismissRequest = { timerMenu = false }) {
+                    listOf(0, 15, 30, 60).forEach { m ->
+                        DropdownMenuItem(
+                            text = { Text(if (m == 0) "Off" else "$m minutes") },
+                            onClick = { sleepMinutes = m; timerMenu = false },
+                        )
+                    }
+                }
+            }
+            SpeedChip(live)
         }
         Spacer(Modifier.height(24.dp))
+    }
+    if (showQueue) {
+        AlertDialog(
+            onDismissRequest = { showQueue = false },
+            title = { Text("Up next") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    songs.forEach { s ->
+                        Text(
+                            s.name.substringBeforeLast('.'),
+                            color = if (s.id == state.hex) NyagroColors.Sky600 else NyagroColors.Ink,
+                            fontWeight = if (s.id == state.hex) FontWeight.ExtraBold else FontWeight.Medium,
+                            maxLines = 1,
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                                .clickable { showQueue = false; if (s.id != state.hex) onPlay(s.id) }
+                                .padding(vertical = 12.dp, horizontal = 4.dp),
+                        )
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showQueue = false }) { Text("Close") } },
+        )
     }
 }

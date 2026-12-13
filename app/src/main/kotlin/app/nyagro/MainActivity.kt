@@ -162,6 +162,8 @@ class MainActivity : ComponentActivity() {
                                     onWifiChange = vm::changeWifiOnly,
                                     chargingOnly = vm.chargingOnly,
                                     onChargingChange = vm::changeChargingOnly,
+                                    starred = vm.starred,
+                                    onToggleStar = vm::toggleStar,
                                 )
                             }
                         }
@@ -215,6 +217,11 @@ class MainActivity : ComponentActivity() {
         } else {
             lockedState.value = false
         }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        app.nyagro.ui.home.PipState.active = isInPictureInPictureMode
     }
 
     override fun onStop() {

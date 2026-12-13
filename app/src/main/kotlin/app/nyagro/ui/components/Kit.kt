@@ -43,7 +43,7 @@ import app.nyagro.ui.theme.NyagroColors
 enum class IconKind {
     Home, Folder, FolderPlus, Image, Transfer, Settings, Upload, Download, File, Play, Music, Note,
     Lock, Key, Shield, Search, Compress, More, Check, Back, Chevron, Sort, Trash, Close, CloudUp, Arrow,
-    CircleCheck, CircleX, CircleClock, CircleDown, Phone, Wifi, Bolt, PlayTri, Pause,
+    CircleCheck, CircleX, CircleClock, CircleDown, Phone, Wifi, Bolt, PlayTri, Pause, Star, StarFill, Shuffle, Repeat, Timer, List, Captions, Fullscreen, Pip,
 }
 
 /** Line icons drawn with shapes, so no icon library is needed. The grid is 24 by 24. */
@@ -129,6 +129,49 @@ fun NIcon(kind: IconKind, tint: Color, modifier: Modifier = Modifier.size(24.dp)
             IconKind.Play -> {
                 box(3.5f, 5f, 17f, 14f, 4f)
                 poly(10.5f, 9.2f, 15f, 12f, 10.5f, 14.8f, close = true)
+            }
+            IconKind.Star, IconKind.StarFill -> {
+                val st = Path().apply {
+                    moveTo(12f * k, 4.2f * k); lineTo(14.4f * k, 9.1f * k); lineTo(19.8f * k, 9.9f * k); lineTo(15.9f * k, 13.7f * k)
+                    lineTo(16.8f * k, 19.1f * k); lineTo(12f * k, 16.6f * k); lineTo(7.2f * k, 19.1f * k); lineTo(8.1f * k, 13.7f * k)
+                    lineTo(4.2f * k, 9.9f * k); lineTo(9.6f * k, 9.1f * k); close()
+                }
+                if (kind == IconKind.StarFill) drawPath(st, tint, style = Fill)
+                drawPath(st, tint, style = sw)
+            }
+            IconKind.Shuffle -> {
+                poly(4f, 7f, 7.5f, 7f, 16.5f, 17f, 20f, 17f)
+                poly(4f, 17f, 7.5f, 17f, 10f, 14.5f)
+                poly(14f, 9.5f, 16.5f, 7f, 20f, 7f)
+                poly(17.5f, 14.5f, 20f, 17f, 17.5f, 19.5f)
+                poly(17.5f, 4.5f, 20f, 7f, 17.5f, 9.5f)
+            }
+            IconKind.Repeat -> {
+                poly(4f, 11f, 4f, 9f, 7f, 6f, 19f, 6f)
+                poly(16.5f, 3.5f, 19f, 6f, 16.5f, 8.5f)
+                poly(20f, 13f, 20f, 15f, 17f, 18f, 5f, 18f)
+                poly(7.5f, 15.5f, 5f, 18f, 7.5f, 20.5f)
+            }
+            IconKind.Timer -> {
+                ring(12f, 13.5f, 7f)
+                poly(12f, 10f, 12f, 13.5f, 14.2f, 14.8f)
+                line(9.5f, 3.5f, 14.5f, 3.5f)
+            }
+            IconKind.List -> {
+                line(4f, 7f, 16f, 7f); line(4f, 12f, 16f, 12f); line(4f, 17f, 11f, 17f)
+                poly(17f, 14.5f, 17f, 19.5f, 21f, 17f, close = true)
+            }
+            IconKind.Captions -> {
+                box(3f, 5.5f, 18f, 13f, 3.5f)
+                line(7f, 11f, 10.5f, 11f); line(13.5f, 11f, 17f, 11f); line(7f, 14.5f, 12f, 14.5f)
+            }
+            IconKind.Fullscreen -> {
+                poly(4f, 9f, 4f, 6f, 6f, 4f, 9f, 4f); poly(20f, 9f, 20f, 6f, 18f, 4f, 15f, 4f)
+                poly(4f, 15f, 4f, 18f, 6f, 20f, 9f, 20f); poly(20f, 15f, 20f, 18f, 18f, 20f, 15f, 20f)
+            }
+            IconKind.Pip -> {
+                box(3f, 5.5f, 18f, 13f, 3.5f)
+                box(12f, 11.5f, 6.5f, 4.5f, 1.5f)
             }
             IconKind.PlayTri -> {
                 val tri = Path().apply {

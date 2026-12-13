@@ -58,6 +58,8 @@ import java.util.Locale
 fun FileDetails(
     file: FileItem,
     loadThumb: suspend (String) -> Bitmap?,
+    starred: Boolean,
+    onToggleStar: () -> Unit,
     onClose: () -> Unit,
     onOpen: (() -> Unit)?,
     onSave: () -> Unit,
@@ -90,6 +92,8 @@ fun FileDetails(
         ) {
             Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundIconButton(IconKind.Back, "Back", onClose)
+                Spacer(Modifier.weight(1f))
+                RoundIconButton(if (starred) IconKind.StarFill else IconKind.Star, if (starred) "Remove star" else "Add star", onToggleStar, tint = if (starred) Color(0xFFF2B01E) else NyagroColors.Ink)
             }
             Spacer(Modifier.height(8.dp))
             val shape = RoundedCornerShape(28.dp)

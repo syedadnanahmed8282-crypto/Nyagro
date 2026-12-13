@@ -72,7 +72,7 @@ import app.nyagro.ui.theme.raised
 import java.text.DateFormat
 import java.util.Date
 
-private enum class Filter(val label: String) { All("All"), Images("Photos"), Videos("Videos"), Audio("Audio"), Other("Other") }
+private enum class Filter(val label: String) { All("All"), Starred("Starred"), Images("Photos"), Videos("Videos"), Audio("Audio"), Other("Other") }
 private enum class Sort(val label: String) { Newest("Newest"), Name("Name"), Size("Largest") }
 
 private fun FileItem.kind(): Filter = when {
@@ -128,6 +128,8 @@ fun FilesTab(
     vaultOpen: Boolean,
     vaultAvailable: Boolean,
     onToggleVault: () -> Unit,
+    starred: Set<String>,
+    onToggleStar: (String) -> Unit,
 ) {
     val context = LocalContext.current
     var path by remember { mutableStateOf("") }
@@ -173,10 +175,10 @@ fun FilesTab(
             if (path.isEmpty()) !f.contains('/') else f.startsWith("$path/") && !f.removePrefix("$path/").contains('/')
         }
     }
-    val shown = remember(visibleFiles, query, filter, sort, path) {
+    val shown = remember(visibleFiles, query, filter, sort, path, starred) {
         visibleFiles
             .filter { if (searching) true else it.folder == path }
-            .filter { filter == Filter.All || it.kind() == filter }
+            .filter { filter == Filter.All || (filter == Filter.Starred && it.id in starred) || it.kind() == filter }
             .filter { !searching || it.name.contains(query.trim(), ignoreCase = true) }
             .let {
                 when (sort) {
@@ -305,6 +307,7 @@ fun FilesTab(
                 shown.forEach { f ->
                     FileRow(
                         f, loadThumb,
+                        starred = f.id in starred,
                         onOpen = { details = f },
                         onSave = { saving = f.id; saver.launch(f.name) },
                         onMove = { moving = f },
@@ -321,6 +324,8 @@ fun FilesTab(
         FileDetails(
             file = f,
             loadThumb = loadThumb,
+            starred = f.id in starred,
+            onToggleStar = { onToggleStar(f.id) },
             onClose = { details = null },
             onOpen = when {
                 f.mime.startsWith("image/") -> ({ details = null; onOpenImage(f.id) })
@@ -492,6 +497,7 @@ fun UploadCard(item: UploadItem, onDismiss: (String) -> Unit, onRetry: (String) 
 fun FileRow(
     file: FileItem,
     loadThumb: suspend (String) -> Bitmap?,
+    starred: Boolean = false,
     onOpen: () -> Unit,
     onSave: () -> Unit,
     onMove: () -> Unit,
@@ -519,7 +525,13 @@ fun FileRow(
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(file.name, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(file.name, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                if (starred) {
+                    Spacer(Modifier.width(6.dp))
+                    NIcon(IconKind.StarFill, Color(0xFFF2B01E), Modifier.size(14.dp))
+                }
+            }
             Text("${ByteFormat.size(file.size)} · $date", color = NyagroColors.Muted, fontSize = 12.sp)
         }
         Box {

@@ -1001,6 +1001,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---- private vault ----
 
     /** True while the vault is unlocked. It locks again when the app goes to the background. */
+    var starred by mutableStateOf(prefs.starred)
+        private set
+
+    fun toggleStar(hex: String) {
+        val now = if (hex in starred) starred - hex else starred + hex
+        prefs.starred = now
+        starred = now
+    }
+
     var vaultOpen by mutableStateOf(false)
         private set
 
