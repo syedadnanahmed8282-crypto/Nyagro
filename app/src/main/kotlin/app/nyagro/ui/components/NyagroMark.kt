@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import app.nyagro.ui.theme.NyagroColors
 
 /** The banyan mark: a cloud canopy with aerial roots hanging down and roots below. Drawn on a 64 unit grid. */
@@ -30,14 +31,18 @@ fun NyagroMark(modifier: Modifier = Modifier) {
                 addOval(Rect(center = Offset(50f, 31f), radius = 6.5f))
                 addRoundRect(RoundRect(left = 12f, top = 28f, right = 55f, bottom = 38f, cornerRadius = CornerRadius(5f)))
             }
+            // soft shadow under the canopy, then the canopy with a light top and a deeper bottom
+            translate(top = 2.5f) { drawPath(canopy, Color(0x442E90E8)) }
             drawPath(
                 canopy,
-                Brush.linearGradient(
-                    listOf(Color(0xFFB4E0FF), Color(0xFF2E90E8)),
-                    start = Offset(10f, 7f),
-                    end = Offset(56f, 38f),
+                Brush.verticalGradient(
+                    listOf(Color(0xFFC4E8FF), Color(0xFF2E90E8)),
+                    startY = 7f,
+                    endY = 38f,
                 ),
             )
+            // a thin highlight along the top of the cloud gives it a little depth
+            drawPath(canopy, Color(0x55FFFFFF), style = Stroke(width = 0.8f))
 
             val stroke = Stroke(width = 1.7f, cap = StrokeCap.Round)
             val root = NyagroColors.Navy

@@ -63,6 +63,14 @@ fun SettingsTab(
     lockEnabled: Boolean,
     lockAvailable: Boolean,
     onLockChange: (Boolean) -> Unit,
+    vaultOpen: Boolean,
+    onToggleVault: () -> Unit,
+    blockScreenshots: Boolean,
+    onBlockChange: (Boolean) -> Unit,
+    wifiOnly: Boolean,
+    onWifiChange: (Boolean) -> Unit,
+    chargingOnly: Boolean,
+    onChargingChange: (Boolean) -> Unit,
 ) {
     var confirmNew by remember { mutableStateOf(false) }
     var confirmKey by remember { mutableStateOf(false) }
@@ -109,19 +117,15 @@ fun SettingsTab(
 
         SectionLabel("Security")
         Group {
-            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconChip(IconKind.Shield, NyagroColors.Sky600, NyagroColors.Sky100, size = 32.dp, iconSize = 18.dp, radius = 11.dp, lifted = false)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("App lock", color = NyagroColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                    Text(
-                        if (lockAvailable) "Ask for your phone's PIN, pattern or fingerprint when you come back"
-                        else "Set a screen lock on your phone first",
-                        color = NyagroColors.Muted, fontSize = 12.sp,
-                    )
-                }
-                NSwitch(lockEnabled, onLockChange, enabled = lockAvailable)
-            }
+            SwitchRow(
+                IconKind.Shield, "App lock",
+                if (lockAvailable) "Ask for your phone's PIN, pattern or fingerprint when you come back" else "Set a screen lock on your phone first",
+                lockEnabled, onLockChange, lockAvailable,
+            )
+            Divider()
+            SwitchRow(IconKind.Phone, "Block screenshots", "Hide Nyagro in the app switcher and stop screenshots", blockScreenshots, onBlockChange, true)
+            Divider()
+            SettingRow(IconKind.Lock, "Private vault", if (vaultOpen) "Unlocked · tap to lock" else if (lockAvailable) "Locked" else "Needs a screen lock", enabled = lockAvailable) { onToggleVault() }
             Divider()
             SettingRow(IconKind.Key, "Recovery key", "Create new", enabled = ready) { confirmKey = true }
             Divider()
@@ -131,6 +135,13 @@ fun SettingsTab(
             "Files are encrypted on this phone before they reach Telegram. The key never leaves your phone, and Telegram only sees random data.",
             color = NyagroColors.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, top = 8.dp),
         )
+
+        SectionLabel("Transfers")
+        Group {
+            SwitchRow(IconKind.Wifi, "Wi-Fi only", "Wait for Wi-Fi before uploading or saving", wifiOnly, onWifiChange, true)
+            Divider()
+            SwitchRow(IconKind.Bolt, "Only while charging", "Big transfers wait until you plug in", chargingOnly, onChargingChange, true)
+        }
 
         SectionLabel("Storage")
         Group {
@@ -232,5 +243,18 @@ private fun SettingRow(icon: IconKind, label: String, value: String, enabled: Bo
         Text(label, color = NyagroColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, modifier = Modifier.weight(1f))
         Text(value, color = if (enabled) NyagroColors.Sky600 else NyagroColors.Muted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         if (enabled) NIcon(IconKind.Chevron, NyagroColors.NavInactive, Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun SwitchRow(icon: IconKind, label: String, hint: String, on: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconChip(icon, NyagroColors.Sky600, NyagroColors.Sky100, size = 32.dp, iconSize = 18.dp, radius = 11.dp, lifted = false)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, color = NyagroColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text(hint, color = NyagroColors.Muted, fontSize = 12.sp)
+        }
+        NSwitch(on, onChange, enabled = enabled)
     }
 }

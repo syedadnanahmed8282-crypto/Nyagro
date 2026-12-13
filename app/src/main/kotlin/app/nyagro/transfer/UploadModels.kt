@@ -26,3 +26,8 @@ data class FileItem(
 
 /** Notes are stored as ordinary encrypted files with this type, so they sync and restore like everything else. */
 const val NOTE_MIME = "text/x-nyagro-note"
+
+/** Files in this folder are hidden everywhere until the vault is unlocked with the phone's screen lock. */
+const val VAULT_FOLDER = ".vault"
+
+fun FileItem.inVault(): Boolean = folder == VAULT_FOLDER || folder.startsWith("$VAULT_FOLDER/")

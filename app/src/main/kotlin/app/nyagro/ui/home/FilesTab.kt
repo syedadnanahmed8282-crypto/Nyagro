@@ -53,6 +53,8 @@ import app.nyagro.storage.ByteFormat
 import app.nyagro.transfer.FileItem
 import app.nyagro.transfer.NOTE_MIME
 import app.nyagro.transfer.UploadItem
+import app.nyagro.transfer.VAULT_FOLDER
+import app.nyagro.transfer.inVault
 import app.nyagro.transfer.UploadStatus
 import app.nyagro.ui.components.DoneDot
 import app.nyagro.ui.components.GradientButton
@@ -123,6 +125,9 @@ fun FilesTab(
     onDelete: (String) -> Unit,
     onOpenImage: (String) -> Unit,
     onPlay: (String) -> Unit,
+    vaultOpen: Boolean,
+    vaultAvailable: Boolean,
+    onToggleVault: () -> Unit,
 ) {
     val context = LocalContext.current
     var path by remember { mutableStateOf("") }
@@ -136,6 +141,12 @@ fun FilesTab(
         ) {
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+    }
+    var details by remember { mutableStateOf<FileItem?>(null) }
+    var wantVault by remember { mutableStateOf(false) }
+    LaunchedEffect(vaultOpen) {
+        if (vaultOpen && wantVault) { path = VAULT_FOLDER; wantVault = false }
+        if (!vaultOpen && path.startsWith(VAULT_FOLDER)) path = ""
     }
     var saving by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<FileItem?>(null) }
@@ -155,7 +166,7 @@ fun FilesTab(
     BackHandler(enabled = path.isNotEmpty()) { path = path.substringBeforeLast('/', "") }
 
     val visibleFiles = remember(files) { files.filter { it.mime != NOTE_MIME } }
-    val folders = remember(visibleFiles, emptyFolders) { allFolders(visibleFiles, emptyFolders) }
+    val folders = remember(visibleFiles, emptyFolders) { allFolders(visibleFiles, emptyFolders).filter { it != VAULT_FOLDER && !it.startsWith("$VAULT_FOLDER/") } }
     val searching = query.isNotBlank()
     val childFolders = remember(folders, path) {
         folders.filter { f ->
@@ -164,7 +175,7 @@ fun FilesTab(
     }
     val shown = remember(visibleFiles, query, filter, sort, path) {
         visibleFiles
-            .filter { searching || it.folder == path }
+            .filter { if (searching) true else it.folder == path }
             .filter { filter == Filter.All || it.kind() == filter }
             .filter { !searching || it.name.contains(query.trim(), ignoreCase = true) }
             .let {
@@ -261,6 +272,12 @@ fun FilesTab(
                 Filter.entries.forEach { f -> PillChip(f.label, filter == f) { filter = f } }
             }
         }
+        if (!searching && path.isEmpty() && vaultAvailable) {
+            Spacer(Modifier.height(12.dp))
+            VaultCard(vaultOpen, visibleFiles.count { it.inVault() }) {
+                if (vaultOpen) path = VAULT_FOLDER else { wantVault = true; onToggleVault() }
+            }
+        }
         if (!searching && childFolders.isNotEmpty()) {
             SectionLabel("Folders")
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -288,11 +305,7 @@ fun FilesTab(
                 shown.forEach { f ->
                     FileRow(
                         f, loadThumb,
-                        onOpen = when {
-                            f.mime.startsWith("image/") -> ({ onOpenImage(f.id) })
-                            f.mime.startsWith("video/") || f.mime.startsWith("audio/") -> ({ onPlay(f.id) })
-                            else -> null
-                        },
+                        onOpen = { details = f },
                         onSave = { saving = f.id; saver.launch(f.name) },
                         onMove = { moving = f },
                         onRename = { renaming = f },
@@ -304,6 +317,22 @@ fun FilesTab(
         Spacer(Modifier.height(16.dp))
     }
 
+    details?.let { f ->
+        FileDetails(
+            file = f,
+            loadThumb = loadThumb,
+            onClose = { details = null },
+            onOpen = when {
+                f.mime.startsWith("image/") -> ({ details = null; onOpenImage(f.id) })
+                f.mime.startsWith("video/") || f.mime.startsWith("audio/") -> ({ details = null; onPlay(f.id) })
+                else -> null
+            },
+            onSave = { details = null; saving = f.id; saver.launch(f.name) },
+            onMove = { details = null; moving = f },
+            onRename = { details = null; renaming = f },
+            onDelete = { details = null; deleting = f },
+        )
+    }
     deleting?.let { f ->
         AlertDialog(
             onDismissRequest = { deleting = null },
@@ -373,7 +402,7 @@ private fun Breadcrumb(path: String, onGo: (String) -> Unit) {
         parts.forEachIndexed { i, p ->
             NIcon(IconKind.Chevron, NyagroColors.NavInactive, Modifier.size(16.dp))
             val target = parts.take(i + 1).joinToString("/")
-            PillChip(p, i == parts.lastIndex) { onGo(target) }
+            PillChip(if (p == VAULT_FOLDER) "Private vault" else p, i == parts.lastIndex) { onGo(target) }
         }
     }
 }
@@ -463,7 +492,7 @@ fun UploadCard(item: UploadItem, onDismiss: (String) -> Unit, onRetry: (String) 
 fun FileRow(
     file: FileItem,
     loadThumb: suspend (String) -> Bitmap?,
-    onOpen: (() -> Unit)?,
+    onOpen: () -> Unit,
     onSave: () -> Unit,
     onMove: () -> Unit,
     onRename: () -> Unit,
@@ -476,7 +505,7 @@ fun FileRow(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .then(if (onOpen != null) Modifier.clickable { onOpen() } else Modifier)
+            .clickable { onOpen() }
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -505,5 +534,31 @@ fun FileRow(
                 DropdownMenuItem(text = { Text("Delete", color = NyagroColors.Danger) }, onClick = { menu = false; onDelete() })
             }
         }
+    }
+}
+
+/** The hidden folder. Locked until the phone's own screen lock says yes. */
+@Composable
+private fun VaultCard(open: Boolean, count: Int, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(72.dp)
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(Color(0xFF16385C), Color(0xFF0B2540))))
+            .clickable { onClick() }
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(Color(0x26FFFFFF)), contentAlignment = Alignment.Center) {
+            NIcon(IconKind.Lock, Color.White, Modifier.size(21.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Private vault", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+            Text(if (open) "Unlocked · $count files" else "Locked · opens with your phone lock", color = Color(0xFFB9D6F2), fontSize = 12.sp)
+        }
+        NIcon(IconKind.Chevron, Color(0xFFB9D6F2), Modifier.size(18.dp))
     }
 }

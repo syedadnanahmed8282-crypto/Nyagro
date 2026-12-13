@@ -65,6 +65,10 @@ class MainActivity : ComponentActivity() {
                 val channel by vm.channelState.collectAsState()
                 val uploads by vm.uploads.collectAsState()
                 val files by vm.files.collectAsState()
+                androidx.compose.runtime.LaunchedEffect(vm.blockScreenshots) {
+                    if (vm.blockScreenshots) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                    else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                }
                 BackHandler(enabled = vm.stage == Stage.Recovery && vm.rotating) { vm.cancelRotation() }
                 // During the splash the window background (the sharp system splash mark) shows through.
                 Box(
@@ -147,6 +151,17 @@ class MainActivity : ComponentActivity() {
                                     onDelete = vm::deleteFile,
                                     onOpenImage = vm::openImage,
                                     onCloseViewer = vm::closeViewer,
+                                    vaultOpen = vm.vaultOpen,
+                                    vaultAvailable = deviceSecure(),
+                                    onToggleVault = { if (vm.vaultOpen) vm.changeVault(false) else askVault() },
+                                    onMoveToVault = vm::moveToVault,
+                                    onSaveMany = vm::saveFilesToFolder,
+                                    blockScreenshots = vm.blockScreenshots,
+                                    onBlockChange = vm::changeBlockScreenshots,
+                                    wifiOnly = vm.wifiOnly,
+                                    onWifiChange = vm::changeWifiOnly,
+                                    chargingOnly = vm.chargingOnly,
+                                    onChargingChange = vm::changeChargingOnly,
                                 )
                             }
                         }
@@ -165,6 +180,22 @@ class MainActivity : ComponentActivity() {
         if (r.resultCode == RESULT_OK) lockedState.value = false
     }
     private var unlocking = false
+
+    private val vaultLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        unlocking = false
+        if (r.resultCode == RESULT_OK) vm.changeVault(true)
+    }
+
+    private fun askVault() {
+        val km = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
+        if (!km.isDeviceSecure) return
+        @Suppress("DEPRECATION")
+        val intent = km.createConfirmDeviceCredentialIntent("Private vault", "Unlock your private vault")
+        if (intent != null) {
+            unlocking = true
+            vaultLauncher.launch(intent)
+        }
+    }
 
     private fun deviceSecure(): Boolean =
         (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isDeviceSecure
@@ -188,6 +219,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        if (!unlocking) vm.changeVault(false)
         stoppedAt = SystemClock.elapsedRealtime()
     }
 

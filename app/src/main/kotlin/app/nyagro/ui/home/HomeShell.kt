@@ -1,6 +1,11 @@
 package app.nyagro.ui.home
 
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import app.nyagro.transfer.inVault
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -10,6 +15,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -89,7 +95,26 @@ fun HomeShell(
     onDelete: (String) -> Unit,
     onOpenImage: (String) -> Unit,
     onCloseViewer: () -> Unit,
+    vaultOpen: Boolean,
+    vaultAvailable: Boolean,
+    onToggleVault: () -> Unit,
+    onMoveToVault: (List<String>) -> Unit,
+    onSaveMany: (List<String>, Uri) -> Unit,
+    blockScreenshots: Boolean,
+    onBlockChange: (Boolean) -> Unit,
+    wifiOnly: Boolean,
+    onWifiChange: (Boolean) -> Unit,
+    chargingOnly: Boolean,
+    onChargingChange: (Boolean) -> Unit,
 ) {
+    val everything = files
+    val files = remember(everything) { everything.filter { !it.inVault() } }
+    var pendingDownload by remember { mutableStateOf<List<String>>(emptyList()) }
+    var noLock by remember { mutableStateOf(false) }
+    val treePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+        if (uri != null && pendingDownload.isNotEmpty()) onSaveMany(pendingDownload, uri)
+        pendingDownload = emptyList()
+    }
     var tab by rememberSaveable { mutableStateOf(Tab.Home.name) }
     var tool by rememberSaveable { mutableStateOf("") }
     val current = Tab.valueOf(tab)
@@ -115,7 +140,7 @@ fun HomeShell(
                     Tab.Files -> FilesTab(
                         storageReady = ready,
                         uploads = uploads,
-                        files = files,
+                        files = if (vaultOpen) everything else files,
                         emptyFolders = emptyFolders,
                         notice = notice,
                         loadThumb = loadThumb,
@@ -130,8 +155,15 @@ fun HomeShell(
                         onDelete = onDelete,
                         onOpenImage = onOpenImage,
                         onPlay = onPlay,
+                        vaultOpen = vaultOpen,
+                        vaultAvailable = vaultAvailable,
+                        onToggleVault = onToggleVault,
                     )
-                    Tab.Gallery -> GalleryTab(files, loadThumb, onOpenImage, onPlay, onDelete)
+                    Tab.Gallery -> GalleryTab(
+                        files, loadThumb, onOpenImage, onPlay, onDelete,
+                        onDownload = { pendingDownload = it; treePicker.launch(null) },
+                        onLock = { if (vaultAvailable) onMoveToVault(it) else noLock = true },
+                    )
                     Tab.Transfers -> TransfersTab(uploads, onDismissUpload, onRetryUpload)
                     Tab.Settings -> SettingsTab(
                         accountName = accountName,
@@ -145,6 +177,14 @@ fun HomeShell(
                         lockEnabled = lockEnabled,
                         lockAvailable = lockAvailable,
                         onLockChange = onLockChange,
+                        vaultOpen = vaultOpen,
+                        onToggleVault = onToggleVault,
+                        blockScreenshots = blockScreenshots,
+                        onBlockChange = onBlockChange,
+                        wifiOnly = wifiOnly,
+                        onWifiChange = onWifiChange,
+                        chargingOnly = chargingOnly,
+                        onChargingChange = onChargingChange,
                     )
                 }
             }
@@ -169,10 +209,18 @@ fun HomeShell(
             )
         }
     }
+    if (noLock) {
+        AlertDialog(
+            onDismissRequest = { noLock = false },
+            title = { Text("Set a screen lock first") },
+            text = { Text("The private vault opens with your phone's PIN, pattern or fingerprint. Set one in your phone's settings, then try again.") },
+            confirmButton = { TextButton(onClick = { noLock = false }) { Text("OK") } },
+        )
+    }
     if (viewer != null) ImageViewer(viewer, onCloseViewer)
     if (player != null) {
         // Music: next and previous move through the stored audio files in name order.
-        val songs = files.filter { it.mime.startsWith("audio/") }.sortedBy { it.name.lowercase() }
+        val songs = everything.filter { it.mime.startsWith("audio/") }.sortedBy { it.name.lowercase() }
         val at = (player as? PlayState.Ready)?.let { r -> songs.indexOfFirst { it.id == r.hex } } ?: -1
         PlayerScreen(
             player, onClosePlayer,
@@ -182,11 +230,13 @@ fun HomeShell(
     }
 }
 
-/** Floating rounded bar. The open tab shows its name, the others show only an icon. */
+/** Floating rounded bar. The open tab shows its name, the others shrink to fit narrow phones. */
 @Composable
 private fun NavPill(current: Tab, onSelect: (Tab) -> Unit) {
     val shape = RoundedCornerShape(35.dp)
-    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 16.dp, top = 6.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 16.dp, top = 6.dp)) {
+        // The open tab needs about 118dp for its icon and "Transfers"; the rest is shared by the other four.
+        val other = ((maxWidth - 18.dp - 118.dp - 16.dp) / 4).coerceIn(38.dp, 52.dp)
         Row(
             Modifier
                 .fillMaxWidth()
@@ -204,7 +254,7 @@ private fun NavPill(current: Tab, onSelect: (Tab) -> Unit) {
                 val tint = if (selected) NyagroColors.Sky600 else Color(0xFF7C8DA1)
                 val itemShape = RoundedCornerShape(26.dp)
                 Box(
-                    (if (selected) Modifier.weight(1f) else Modifier.width(52.dp))
+                    (if (selected) Modifier.weight(1f) else Modifier.width(other))
                         .height(52.dp)
                         .then(if (selected) Modifier.shadow(10.dp, itemShape, clip = false, ambientColor = Color(0x551573CF), spotColor = Color(0x881573CF)) else Modifier)
                         .clip(itemShape)
@@ -213,10 +263,10 @@ private fun NavPill(current: Tab, onSelect: (Tab) -> Unit) {
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        NIcon(t.icon, tint, Modifier.size(24.dp))
+                        NIcon(t.icon, tint, Modifier.size(if (selected) 22.dp else 24.dp))
                         if (selected) {
-                            Spacer(Modifier.width(8.dp))
-                            Text(t.label, color = tint, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+                            Spacer(Modifier.width(5.dp))
+                            Text(t.label, color = tint, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, softWrap = false)
                         }
                     }
                 }

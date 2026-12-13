@@ -38,6 +38,18 @@ class AppPrefs(context: Context) {
         get() = sp.getBoolean("lock_enabled", false)
         set(v) = sp.edit().putBoolean("lock_enabled", v).apply()
 
+    var blockScreenshots: Boolean
+        get() = sp.getBoolean("block_screenshots", false)
+        set(v) = sp.edit().putBoolean("block_screenshots", v).apply()
+
+    var wifiOnly: Boolean
+        get() = sp.getBoolean("wifi_only", false)
+        set(v) = sp.edit().putBoolean("wifi_only", v).apply()
+
+    var chargingOnly: Boolean
+        get() = sp.getBoolean("charging_only", false)
+        set(v) = sp.edit().putBoolean("charging_only", v).apply()
+
     /** Folders the person made that hold no file yet. They live on this phone only. */
     var emptyFolders: Set<String>
         get() = sp.getStringSet("empty_folders", emptySet())?.toSet() ?: emptySet()

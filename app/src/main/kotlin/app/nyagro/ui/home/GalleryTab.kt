@@ -1,7 +1,9 @@
 package app.nyagro.ui.home
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -31,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -46,6 +50,7 @@ import java.util.Date
 private enum class Seg(val label: String) { All("All"), Photos("Photos"), Videos("Videos") }
 
 /** Photos and videos, grouped by day, as a grid of previews. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun GalleryTab(
     files: List<FileItem>,
@@ -53,11 +58,13 @@ fun GalleryTab(
     onOpenImage: (String) -> Unit,
     onPlay: (String) -> Unit,
     onDelete: (String) -> Unit,
+    onDownload: (List<String>) -> Unit,
+    onLock: (List<String>) -> Unit,
 ) {
     var seg by remember { mutableStateOf(Seg.All) }
-    var selecting by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf<Set<String>>(emptySet()) }
     var confirm by remember { mutableStateOf(false) }
+    val selecting = picked.isNotEmpty()
 
     val media = remember(files, seg) {
         files
@@ -84,18 +91,7 @@ fun GalleryTab(
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 androidx.compose.foundation.layout.Column {
-                    ScreenTitle("Gallery") {
-                        Text(
-                            if (selecting) "Cancel" else "Select",
-                            color = NyagroColors.Sky600, fontWeight = FontWeight.Bold, fontSize = 14.sp,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(Color.White)
-                                .border(1.dp, Color(0xFFD4E6F8), RoundedCornerShape(20.dp))
-                                .clickable { selecting = !selecting; picked = emptySet() }
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                        )
-                    }
+                    ScreenTitle("Gallery")
                     Spacer(Modifier.height(12.dp))
                     Row(
                         Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(21.dp)).background(Color(0xFFE8F2FC)).padding(3.dp),
@@ -138,10 +134,13 @@ fun GalleryTab(
                             .aspectRatio(1f)
                             .clip(RoundedCornerShape(14.dp))
                             .background(NyagroColors.Sky100)
-                            .clickable {
-                                if (selecting) picked = if (on) picked - f.id else picked + f.id
-                                else if (video) onPlay(f.id) else onOpenImage(f.id)
-                            },
+                            .combinedClickable(
+                                onClick = {
+                                    if (selecting) picked = if (on) picked - f.id else picked + f.id
+                                    else if (video) onPlay(f.id) else onOpenImage(f.id)
+                                },
+                                onLongClick = { if (!on) picked = picked + f.id },
+                            ),
                     ) {
                         ThumbImage(f.id, f.hasThumb, if (video) "VIDEO" else "IMG", loadThumb, Modifier.fillMaxSize())
                         if (video) {
@@ -174,16 +173,33 @@ fun GalleryTab(
                     .clip(RoundedCornerShape(29.dp))
                     .background(Color.White)
                     .border(1.dp, NyagroColors.Line, RoundedCornerShape(29.dp))
-                    .padding(start = 20.dp, end = 9.dp),
+                    .padding(start = 20.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("${picked.size} selected", color = NyagroColors.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                Box(
+                Row(
                     Modifier
-                        .size(42.dp)
+                        .height(42.dp)
                         .clip(RoundedCornerShape(21.dp))
-                        .background(Color(0xFFFDECEA))
-                        .clickable(enabled = picked.isNotEmpty()) { confirm = true },
+                        .background(Brush.verticalGradient(listOf(NyagroColors.ButtonTop, NyagroColors.ButtonBottom)))
+                        .clickable { onDownload(picked.toList()); picked = emptySet() }
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    NIcon(IconKind.Download, Color.White, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Download", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier.size(42.dp).clip(RoundedCornerShape(21.dp)).background(NyagroColors.Sky100)
+                        .clickable { onLock(picked.toList()); picked = emptySet() },
+                    contentAlignment = Alignment.Center,
+                ) { NIcon(IconKind.Lock, NyagroColors.Sky600, Modifier.size(20.dp)) }
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier.size(42.dp).clip(RoundedCornerShape(21.dp)).background(Color(0xFFFDECEA))
+                        .clickable { confirm = true },
                     contentAlignment = Alignment.Center,
                 ) { NIcon(IconKind.Trash, NyagroColors.Danger, Modifier.size(20.dp)) }
             }
@@ -198,7 +214,6 @@ fun GalleryTab(
                 TextButton(onClick = {
                     picked.forEach { onDelete(it) }
                     picked = emptySet()
-                    selecting = false
                     confirm = false
                 }) { Text("Delete", color = NyagroColors.Danger) }
             },

@@ -43,6 +43,7 @@ import app.nyagro.ui.theme.NyagroColors
 enum class IconKind {
     Home, Folder, FolderPlus, Image, Transfer, Settings, Upload, Download, File, Play, Music, Note,
     Lock, Key, Shield, Search, Compress, More, Check, Back, Chevron, Sort, Trash, Close, CloudUp, Arrow,
+    CircleCheck, CircleX, CircleClock, CircleDown, Phone, Wifi, Bolt,
 }
 
 /** Line icons drawn with shapes, so no icon library is needed. The grid is 24 by 24. */
@@ -212,6 +213,34 @@ fun NIcon(kind: IconKind, tint: Color, modifier: Modifier = Modifier.size(24.dp)
                 line(5f, 12f, 19f, 12f)
                 poly(14f, 7f, 19f, 12f, 14f, 17f)
             }
+            IconKind.CircleCheck -> {
+                ring(12f, 12f, 8.5f)
+                poly(8.5f, 12.2f, 10.9f, 14.6f, 15.5f, 9.8f)
+            }
+            IconKind.CircleX -> {
+                ring(12f, 12f, 8.5f)
+                line(9.5f, 9.5f, 14.5f, 14.5f)
+                line(14.5f, 9.5f, 9.5f, 14.5f)
+            }
+            IconKind.CircleClock -> {
+                ring(12f, 12f, 8.5f)
+                poly(12f, 7.5f, 12f, 12f, 15f, 14f)
+            }
+            IconKind.CircleDown -> {
+                ring(12f, 12f, 8.5f)
+                line(12f, 8f, 12f, 14.5f)
+                poly(9.2f, 11.7f, 12f, 14.5f, 14.8f, 11.7f)
+            }
+            IconKind.Phone -> {
+                box(6f, 3.5f, 12f, 17f, 3f)
+                line(10.5f, 17.5f, 13.5f, 17.5f)
+            }
+            IconKind.Wifi -> {
+                drawArc(tint, 225f, 90f, false, Offset(0f, 6.5f * k), Size(24f * k, 24f * k), style = sw)
+                drawArc(tint, 225f, 90f, false, Offset(4.5f * k, 11f * k), Size(15f * k, 15f * k), style = sw)
+                dot(12f, 18.5f, 1.3f)
+            }
+            IconKind.Bolt -> poly(13f, 3.5f, 6f, 13.5f, 11f, 13.5f, 10f, 20.5f, 17f, 10.5f, 12f, 10.5f, 13f, 3.5f)
             IconKind.Close -> {
                 line(6f, 6f, 18f, 18f)
                 line(18f, 6f, 6f, 18f)

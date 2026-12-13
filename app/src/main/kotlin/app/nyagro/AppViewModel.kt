@@ -656,6 +656,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             uploadMutex.withLock {
                 var copy: File? = null
                 try {
+                    transferBlocked()?.let { throw IOException(it) }
                     val client = requireReady()
                     val cr = app().contentResolver
                     val thumb = withContext(Dispatchers.IO) { Thumbnails.make(app(), uri, meta.mime) }
@@ -957,6 +958,79 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         lockEnabled = on
     }
 
+    // ---- privacy and transfer switches ----
+
+    var blockScreenshots by mutableStateOf(prefs.blockScreenshots)
+        private set
+
+    fun changeBlockScreenshots(on: Boolean) {
+        prefs.blockScreenshots = on
+        blockScreenshots = on
+    }
+
+    var wifiOnly by mutableStateOf(prefs.wifiOnly)
+        private set
+
+    fun changeWifiOnly(on: Boolean) {
+        prefs.wifiOnly = on
+        wifiOnly = on
+    }
+
+    var chargingOnly by mutableStateOf(prefs.chargingOnly)
+        private set
+
+    fun changeChargingOnly(on: Boolean) {
+        prefs.chargingOnly = on
+        chargingOnly = on
+    }
+
+    /** Why a transfer must wait right now, or null when it may go ahead. */
+    private fun transferBlocked(): String? {
+        if (wifiOnly) {
+            val cm = app().getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+            if (cm.isActiveNetworkMetered) return "Wi-Fi only is on. Connect to Wi-Fi, then tap Retry."
+        }
+        if (chargingOnly) {
+            val battery = app().registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val plugged = battery?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+            if (plugged == 0) return "Only while charging is on. Plug in your phone, then tap Retry."
+        }
+        return null
+    }
+
+    // ---- private vault ----
+
+    /** True while the vault is unlocked. It locks again when the app goes to the background. */
+    var vaultOpen by mutableStateOf(false)
+        private set
+
+    fun changeVault(open: Boolean) {
+        vaultOpen = open
+    }
+
+    fun moveToVault(hexes: List<String>) {
+        hexes.forEach { moveFile(it, app.nyagro.transfer.VAULT_FOLDER) }
+    }
+
+    /** Saves several files into a folder the person picked. */
+    fun saveFilesToFolder(hexes: List<String>, tree: Uri) {
+        val cr = app().contentResolver
+        val parent = try {
+            DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+        } catch (_: Exception) {
+            return
+        }
+        hexes.forEach { hex ->
+            val item = _files.value.firstOrNull { it.id == hex } ?: return@forEach
+            val doc = try {
+                DocumentsContract.createDocument(cr, parent, item.mime.ifBlank { "application/octet-stream" }, item.name)
+            } catch (_: Exception) {
+                null
+            }
+            if (doc != null) saveFile(hex, doc)
+        }
+    }
+
     fun saveFile(hex: String, dest: Uri) {
         val id = UUID.randomUUID().toString()
         val item = _files.value.firstOrNull { it.id == hex }
@@ -965,6 +1039,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             uploadMutex.withLock {
                 val cr = app().contentResolver
                 try {
+                    transferBlocked()?.let { throw IOException(it) }
                     val client = td ?: throw IllegalStateException("Not connected to Telegram.")
                     val k = sessionKeys()
                     val manifest = withContext(Dispatchers.IO) { manifestStore().load(hex, k) }
