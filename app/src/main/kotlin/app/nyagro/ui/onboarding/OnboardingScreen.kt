@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import app.nyagro.ui.components.IconChip
 import app.nyagro.ui.components.IconKind
 import app.nyagro.ui.components.NIcon
+import app.nyagro.ui.components.NyagroLogoTile
 import app.nyagro.ui.components.NyagroMark
 import app.nyagro.ui.components.typeStyle
 import app.nyagro.ui.theme.NyagroColors
@@ -87,7 +88,7 @@ fun RoundNextButton(onClick: () -> Unit) {
 @Composable
 fun BrandHeader(action: String, onAction: () -> Unit) {
     Row(Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-        NyagroMark(Modifier.size(28.dp))
+        NyagroLogoTile(30.dp)
         Spacer(Modifier.width(8.dp))
         Text("Nyagro", color = Ink, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, modifier = Modifier.weight(1f))
         Text(

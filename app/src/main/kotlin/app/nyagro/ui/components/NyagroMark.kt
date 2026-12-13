@@ -81,17 +81,17 @@ fun NyagroMark(modifier: Modifier = Modifier) {
     }
 }
 
-/** The mark on its raised white tile, exactly as the brand board shows it. Use this wherever the logo stands alone. */
+/** The mark on the white app-icon tile (the first icon on the brand board). Use this wherever the logo stands alone. */
 @Composable
 fun NyagroLogoTile(size: Dp, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(size * 0.285f)
+    val shape = RoundedCornerShape(size * 0.31f)
     Box(
         modifier
             .size(size)
-            .shadow(size * 0.18f, shape, clip = false, ambientColor = Color(0x331573CF), spotColor = Color(0x661573CF))
+            .shadow(size * 0.12f, shape, clip = false, ambientColor = Color(0x291573CF), spotColor = Color(0x291573CF))
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF1F8FF))))
-            .border(1.dp, Color(0xFFE3EEF9), shape),
+            .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFE6F2FF))))
+            .border(1.dp, Color(0xFFD4E6F8), shape),
         contentAlignment = Alignment.Center,
     ) { NyagroMark(Modifier.size(size * 0.71f)) }
 }
