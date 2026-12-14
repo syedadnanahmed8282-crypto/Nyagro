@@ -35,6 +35,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -132,6 +138,8 @@ fun FilesTab(
     onToggleStar: (String) -> Unit,
     startPath: String = "",
     startStarred: Boolean = false,
+    onOpenGallery: () -> Unit = {},
+    onMoveToVault: (List<String>) -> Unit = {},
 ) {
     val context = LocalContext.current
     var path by remember { mutableStateOf(startPath) }
@@ -147,6 +155,8 @@ fun FilesTab(
         }
     }
     var details by remember { mutableStateOf<FileItem?>(null) }
+    var sheet by remember { mutableStateOf<FileItem?>(null) }
+    var fabMenu by remember { mutableStateOf(false) }
     var wantVault by remember { mutableStateOf(false) }
     LaunchedEffect(vaultOpen) {
         if (vaultOpen && wantVault) { path = VAULT_FOLDER; wantVault = false }
@@ -192,6 +202,7 @@ fun FilesTab(
     }
     val active = uploads.filter { it.status == UploadStatus.Queued || it.status == UploadStatus.Encrypting || it.status == UploadStatus.Uploading }
 
+    Box(Modifier.fillMaxSize()) {
     Column(
         Modifier
             .fillMaxSize()
@@ -201,6 +212,7 @@ fun FilesTab(
     ) {
         ScreenTitle("Cloud") {
             RoundIconButton(IconKind.Search, "Search", { searchOpen = !searchOpen; if (!searchOpen) query = "" })
+            RoundIconButton(IconKind.Image, "Photos and videos", onOpenGallery)
             Box {
                 RoundIconButton(IconKind.Sort, "Sort", { sortMenu = true })
                 DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
@@ -231,16 +243,6 @@ fun FilesTab(
         Spacer(Modifier.height(10.dp))
         if (!searching) Breadcrumb(path) { path = it }
         Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            GradientButton(
-                if (path.isEmpty()) "Upload" else "Upload here",
-                onClick = { picker.launch(arrayOf("*/*")) },
-                modifier = Modifier.weight(1f),
-                icon = IconKind.Upload,
-                enabled = storageReady,
-            )
-            OutlineButton("New folder", onClick = { newFolder = true }, modifier = Modifier.weight(1f), icon = IconKind.FolderPlus)
-        }
         if (!storageReady) {
             Spacer(Modifier.height(8.dp))
             Text("Your storage is not ready yet. Open Settings to see why.", style = MaterialTheme.typography.bodyMedium, color = NyagroColors.Muted)
@@ -283,18 +285,22 @@ fun FilesTab(
             }
         }
         if (!searching && childFolders.isNotEmpty()) {
-            SectionLabel("Folders")
+            SectionLabel("Folders (${childFolders.size})")
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                childFolders.chunked(2).forEach { pair ->
+                (childFolders + listOf<String?>(null)).chunked(2).forEach { pair ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         pair.forEach { f ->
-                            val count = visibleFiles.count { it.folder == f || it.folder.startsWith("$f/") }
-                            FolderCard(
-                                f.substringAfterLast('/'), count,
-                                onOpen = { path = f },
-                                onRemove = if (count == 0 && f in emptyFolders) ({ onForgetFolder(f) }) else null,
-                                modifier = Modifier.weight(1f),
-                            )
+                            if (f == null) {
+                                NewFolderTile(Modifier.weight(1f)) { newFolder = true }
+                            } else {
+                                val count = visibleFiles.count { it.folder == f || it.folder.startsWith("$f/") }
+                                FolderCard(
+                                    f.substringAfterLast('/'), count,
+                                    onOpen = { path = f },
+                                    onRemove = if (count == 0 && f in emptyFolders) ({ onForgetFolder(f) }) else null,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
                         }
                         if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
@@ -311,15 +317,52 @@ fun FilesTab(
                         f, loadThumb,
                         starred = f.id in starred,
                         onOpen = { details = f },
-                        onSave = { saving = f.id; saver.launch(f.name) },
-                        onMove = { moving = f },
-                        onRename = { renaming = f },
-                        onDelete = { deleting = f },
+                        onMenu = { sheet = f },
                     )
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(88.dp))
+    }
+    Box(Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 16.dp)) {
+        val fabShape = RoundedCornerShape(29.dp)
+        Box(
+            Modifier
+                .size(58.dp)
+                .shadow(14.dp, fabShape, clip = false, ambientColor = Color(0x661573CF), spotColor = Color(0x991573CF))
+                .clip(fabShape)
+                .background(Brush.verticalGradient(listOf(Color(0xFF4AA8F0), NyagroColors.Sky600)))
+                .clickable(onClickLabel = "Add") { fabMenu = true },
+            contentAlignment = Alignment.Center,
+        ) { Text("+", color = Color.White, fontWeight = FontWeight.Medium, fontSize = 32.sp) }
+        DropdownMenu(expanded = fabMenu, onDismissRequest = { fabMenu = false }) {
+            DropdownMenuItem(
+                text = { Text(if (path.isEmpty()) "Upload a file" else "Upload here") },
+                enabled = storageReady,
+                onClick = { fabMenu = false; picker.launch(arrayOf("*/*")) },
+            )
+            DropdownMenuItem(text = { Text("New folder") }, onClick = { fabMenu = false; newFolder = true })
+        }
+    }
+    }
+
+    sheet?.let { f ->
+        val openable = f.mime.startsWith("image/") || f.mime.startsWith("video/") || f.mime.startsWith("audio/")
+        FileActionSheet(
+            file = f,
+            starred = f.id in starred,
+            canVault = vaultAvailable && !f.inVault(),
+            canOpen = openable,
+            onDismiss = { sheet = null },
+            onOpen = { sheet = null; if (f.mime.startsWith("image/")) onOpenImage(f.id) else onPlay(f.id) },
+            onSave = { sheet = null; saving = f.id; saver.launch(f.name) },
+            onMove = { sheet = null; moving = f },
+            onRename = { sheet = null; renaming = f },
+            onStar = { sheet = null; onToggleStar(f.id) },
+            onVault = { sheet = null; onMoveToVault(listOf(f.id)) },
+            onProps = { sheet = null; details = f },
+            onDelete = { sheet = null; deleting = f },
+        )
     }
 
     details?.let { f ->
@@ -419,10 +462,9 @@ private fun FolderCard(name: String, count: Int, onOpen: () -> Unit, onRemove: (
     val shape = RoundedCornerShape(22.dp)
     Column(
         modifier
-            .height(92.dp)
+            .height(104.dp)
+            .raised(shape, 12.dp)
             .clip(shape)
-            .background(Color.White)
-            .border(1.dp, NyagroColors.Line, shape)
             .clickable { onOpen() }
             .padding(14.dp),
         verticalArrangement = Arrangement.SpaceBetween,
@@ -501,14 +543,10 @@ fun FileRow(
     loadThumb: suspend (String) -> Bitmap?,
     starred: Boolean = false,
     onOpen: () -> Unit,
-    onSave: () -> Unit,
-    onMove: () -> Unit,
-    onRename: () -> Unit,
-    onDelete: () -> Unit,
+    onMenu: () -> Unit,
 ) {
     val style = typeStyle(file.mime)
     val date = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(file.createdAtMillis))
-    var menu by remember { mutableStateOf(false) }
     Row(
         Modifier
             .fillMaxWidth()
@@ -536,18 +574,10 @@ fun FileRow(
             }
             Text("${ByteFormat.size(file.size)} · $date", color = NyagroColors.Muted, fontSize = 12.sp)
         }
-        Box {
-            Box(
-                Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).clickable { menu = true },
-                contentAlignment = Alignment.Center,
-            ) { NIcon(IconKind.More, NyagroColors.NavInactive, Modifier.size(20.dp)) }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("Save to phone") }, onClick = { menu = false; onSave() })
-                DropdownMenuItem(text = { Text("Move") }, onClick = { menu = false; onMove() })
-                DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; onRename() })
-                DropdownMenuItem(text = { Text("Delete", color = NyagroColors.Danger) }, onClick = { menu = false; onDelete() })
-            }
-        }
+        Box(
+            Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).clickable(onClickLabel = "More") { onMenu() },
+            contentAlignment = Alignment.Center,
+        ) { NIcon(IconKind.More, NyagroColors.NavInactive, Modifier.size(20.dp)) }
     }
 }
 
@@ -574,5 +604,93 @@ private fun VaultCard(open: Boolean, count: Int, onClick: () -> Unit) {
             Text(if (open) "Unlocked · $count files" else "Locked · opens with your phone lock", color = Color(0xFFB9D6F2), fontSize = 12.sp)
         }
         NIcon(IconKind.Chevron, Color(0xFFB9D6F2), Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun NewFolderTile(modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    Column(
+        modifier.height(104.dp).clip(shape).background(Color(0x99EDF6FF)).border(1.5.dp, Color(0xFFB9D6F2), shape).clickable { onClick() },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        NIcon(IconKind.FolderPlus, NyagroColors.Sky600, Modifier.size(22.dp))
+        Spacer(Modifier.height(6.dp))
+        Text("New folder", color = NyagroColors.Sky600, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+    }
+}
+
+/** Bottom sheet with everything you can do to one stored file. */
+@Composable
+private fun FileActionSheet(
+    file: FileItem,
+    starred: Boolean,
+    canVault: Boolean,
+    canOpen: Boolean,
+    onDismiss: () -> Unit,
+    onOpen: () -> Unit,
+    onSave: () -> Unit,
+    onMove: () -> Unit,
+    onRename: () -> Unit,
+    onStar: () -> Unit,
+    onVault: () -> Unit,
+    onProps: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val style = typeStyle(file.mime)
+    val date = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(file.createdAtMillis))
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(
+            Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismiss() },
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 620.dp)
+                    .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                    .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF4F9FF))))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 12.dp),
+            ) {
+                Box(Modifier.align(Alignment.CenterHorizontally).width(40.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFFD4E6F8)))
+                Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconChip(style.icon, style.fg, style.bg, size = 44.dp, iconSize = 22.dp, radius = 14.dp, bg2 = style.bg2)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(file.name, color = NyagroColors.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, maxLines = 1)
+                        Text("${ByteFormat.size(file.size)} · $date", color = NyagroColors.Muted, fontSize = 12.sp)
+                    }
+                }
+                if (canOpen) SheetRow(IconKind.Play, "Open", false, onOpen)
+                SheetRow(IconKind.Download, "Save to phone", false, onSave)
+                SheetRow(IconKind.Folder, "Move", false, onMove)
+                SheetRow(IconKind.Note, "Rename", false, onRename)
+                SheetRow(if (starred) IconKind.StarFill else IconKind.Star, if (starred) "Remove from Starred" else "Add to Starred", false, onStar)
+                if (canVault) SheetRow(IconKind.Lock, "Move to private vault", false, onVault)
+                SheetRow(IconKind.List, "Properties", false, onProps)
+                SheetRow(IconKind.Trash, "Delete", true, onDelete)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetRow(icon: IconKind, label: String, danger: Boolean, onClick: () -> Unit) {
+    val tint = if (danger) NyagroColors.Danger else NyagroColors.Sky600
+    Row(
+        Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp)).clickable { onClick() },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(36.dp).clip(RoundedCornerShape(18.dp))
+                .background(Brush.verticalGradient(listOf(if (danger) Color(0xFFFDF3F2) else Color(0xFFF3F9FF), if (danger) Color(0xFFFAD5D1) else Color(0xFFC9E2FB)))),
+            contentAlignment = Alignment.Center,
+        ) { NIcon(icon, tint, Modifier.size(19.dp)) }
+        Spacer(Modifier.width(14.dp))
+        Text(label, color = if (danger) NyagroColors.Danger else NyagroColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
     }
 }

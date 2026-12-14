@@ -211,6 +211,8 @@ fun HomeShell(
                         onToggleStar = onToggleStar,
                         startPath = cloudPath,
                         startStarred = cloudStarred,
+                        onOpenGallery = { overlay = "gallery" },
+                        onMoveToVault = { if (vaultAvailable) onMoveToVault(it) else noLock = true },
                     )
                     Tab.Search -> SearchTab(files = files, loadThumb = loadThumb, onOpenFile = openFile)
                     Tab.Tools -> ToolsHomeTab(
