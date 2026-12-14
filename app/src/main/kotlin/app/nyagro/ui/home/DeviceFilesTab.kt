@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -80,8 +81,14 @@ fun DeviceFilesTab(storageReady: Boolean, onPick: (Uri, String) -> Unit) {
 
 @Composable
 private fun Browser(storageReady: Boolean, onPick: (Uri, String) -> Unit) {
-    val rootPath = remember { PhoneAccess.root.path }
-    var path by remember { mutableStateOf(rootPath) }
+    val context = LocalContext.current
+    val roots = remember {
+        listOf("Internal storage" to PhoneAccess.root.path) +
+            PhoneAccess.removableRoots(context).mapIndexed { i, f -> (if (i == 0) "SD card" else "SD card ${i + 1}") to f.path }
+    }
+    var rootPath by remember { mutableStateOf(roots[0].second) }
+    var path by remember { mutableStateOf(roots[0].second) }
+    val canDelete = rootPath == PhoneAccess.root.path
     var sort by remember { mutableStateOf(DeviceSort.Modified) }
     var sortMenu by remember { mutableStateOf(false) }
     var reload by remember { mutableStateOf(0) }
@@ -113,10 +120,16 @@ private fun Browser(storageReady: Boolean, onPick: (Uri, String) -> Unit) {
     }
 
     ScreenTitle("Files")
+    if (roots.size > 1) {
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            roots.forEach { (label, p) -> PillChip(label, rootPath == p) { rootPath = p; path = p; notice = null } }
+        }
+    }
     Spacer(Modifier.height(8.dp))
     val parts = path.removePrefix(rootPath).split('/').filter { it.isNotEmpty() }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        PillChip("Internal storage", parts.isEmpty()) { path = rootPath }
+        PillChip(roots.first { it.second == rootPath }.first, parts.isEmpty()) { path = rootPath }
         parts.forEachIndexed { i, p ->
             NIcon(IconKind.Chevron, NyagroColors.NavInactive, Modifier.size(16.dp))
             val target = rootPath + "/" + parts.take(i + 1).joinToString("/")
@@ -154,7 +167,7 @@ private fun Browser(storageReady: Boolean, onPick: (Uri, String) -> Unit) {
         else -> LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             items(list, key = { it.path }) { e ->
                 EntryRow(
-                    e, storageReady,
+                    e, storageReady, canDelete,
                     onOpen = { if (e.isDir) path = e.path },
                     onUpload = {
                         onPick(Uri.fromFile(File(e.path)), "")
@@ -187,7 +200,7 @@ private fun Browser(storageReady: Boolean, onPick: (Uri, String) -> Unit) {
 }
 
 @Composable
-private fun EntryRow(e: Entry, storageReady: Boolean, onOpen: () -> Unit, onUpload: () -> Unit, onDelete: () -> Unit) {
+private fun EntryRow(e: Entry, storageReady: Boolean, canDelete: Boolean, onOpen: () -> Unit, onUpload: () -> Unit, onDelete: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val date = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(e.modified))
     Row(
@@ -223,7 +236,9 @@ private fun EntryRow(e: Entry, storageReady: Boolean, onOpen: () -> Unit, onUplo
                 if (!e.isDir) {
                     DropdownMenuItem(text = { Text("Upload to cloud") }, enabled = storageReady, onClick = { menu = false; onUpload() })
                 }
-                DropdownMenuItem(text = { Text("Move to Recycle bin", color = NyagroColors.Danger) }, onClick = { menu = false; onDelete() })
+                if (canDelete) {
+                    DropdownMenuItem(text = { Text("Move to Recycle bin", color = NyagroColors.Danger) }, onClick = { menu = false; onDelete() })
+                }
             }
         }
     }

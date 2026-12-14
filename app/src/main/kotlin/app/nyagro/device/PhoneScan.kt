@@ -44,6 +44,19 @@ data class ScanResult(val files: List<PhoneFile>, val hidden: List<PhoneFile>) {
 object PhoneAccess {
     val root: File get() = Environment.getExternalStorageDirectory()
     fun supported(): Boolean = Build.VERSION.SDK_INT <= 28 || Build.VERSION.SDK_INT >= 30
+
+    /**
+     * Roots of removable storage that is mounted now (an SD card, or a USB drive), apart from the phone's own storage.
+     * Each app-specific folder on such a volume sits under the volume's root, so the root is what comes before "/Android/data".
+     */
+    fun removableRoots(context: Context): List<File> {
+        val internal = root.path
+        return context.getExternalFilesDirs(null).orEmpty().filterNotNull().mapNotNull { d ->
+            val i = d.path.indexOf("/Android/data")
+            if (i <= 0) null else File(d.path.substring(0, i))
+        }.filter { it.path != internal && it.isDirectory }.distinctBy { it.path }
+    }
+
     fun needsAllFilesAccess(): Boolean = Build.VERSION.SDK_INT >= 30
     fun granted(context: Context): Boolean = when {
         Build.VERSION.SDK_INT >= 30 -> Environment.isExternalStorageManager()
