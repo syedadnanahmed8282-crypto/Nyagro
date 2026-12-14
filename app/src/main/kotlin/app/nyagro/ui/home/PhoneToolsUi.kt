@@ -130,15 +130,60 @@ private fun place(f: PhoneFile): String =
  * The phone tools: "Analyzer", "Large", "Duplicates", "Bin" and "Hidden".
  * They read file names, sizes and dates on this phone only. Nothing is uploaded or logged.
  */
+/** Clears the remembered scan, so the next tool that opens looks through the phone again. */
+fun invalidatePhoneScan() {
+    ScanCache.result = null
+    ScanCache.at = 0L
+}
+
+/**
+ * Shows [content] once the phone's files can be read, and until then shows [header] with the reason and the way to allow it.
+ * Android 9 and older ask for the storage permission, Android 11 and newer for "All files access".
+ */
+@Composable
+fun StorageAccessGate(header: @Composable () -> Unit, content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    var granted by remember { mutableStateOf(PhoneAccess.granted(context)) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { granted = PhoneAccess.granted(context) }
+    val storageAsk = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted = PhoneAccess.granted(context) }
+    when {
+        !PhoneAccess.supported() -> {
+            header()
+            Spacer(Modifier.height(16.dp))
+            Text(
+                "Android 10 only lets apps like this one see media files, so this is not available on it. It works on Android 9 and older, and on Android 11 and newer.",
+                color = NyagroColors.Muted, fontSize = 14.sp, lineHeight = 21.sp,
+            )
+        }
+        !granted -> {
+            header()
+            Spacer(Modifier.height(16.dp))
+            GateCard(allFiles = PhoneAccess.needsAllFilesAccess()) {
+                if (PhoneAccess.needsAllFilesAccess()) {
+                    val pkg = Uri.parse("package:" + context.packageName)
+                    try {
+                        launcher.launch(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, pkg))
+                    } catch (e: ActivityNotFoundException) {
+                        launcher.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                    }
+                } else {
+                    storageAsk.launch(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE, android.Manifest.permission.WRITE_EXTERNAL_STORAGE))
+                }
+            }
+        }
+        else -> content()
+    }
+}
+
+/**
+ * The phone tools: "Analyzer", "Large", "Duplicates", "Bin" and "Hidden".
+ * They read file names, sizes and dates on this phone only. Nothing is uploaded or logged.
+ */
 @Composable
 fun PhoneTool(tool: String, onBack: () -> Unit) {
     var screen by remember(tool) { mutableStateOf(tool) }
     BackHandler(enabled = screen != tool) { screen = tool }
     val back: () -> Unit = { if (screen != tool) screen = tool else onBack() }
-    val context = LocalContext.current
-    var granted by remember { mutableStateOf(PhoneAccess.granted(context)) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { granted = PhoneAccess.granted(context) }
-    val storageAsk = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted = PhoneAccess.granted(context) }
     val title = when (screen) {
         "Analyzer" -> "Storage analyzer"
         "Large" -> "Large files"
@@ -147,32 +192,8 @@ fun PhoneTool(tool: String, onBack: () -> Unit) {
         else -> "Hidden files"
     }
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp)) {
-        when {
-            !PhoneAccess.supported() -> {
-                Header(title, "", back)
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    "Android 10 only lets apps like this one see media files, so these tools are not available on it. They work on Android 9 and older, and on Android 11 and newer.",
-                    color = NyagroColors.Muted, fontSize = 14.sp, lineHeight = 21.sp,
-                )
-            }
-            !granted -> {
-                Header(title, "", back)
-                Spacer(Modifier.height(16.dp))
-                GateCard(allFiles = PhoneAccess.needsAllFilesAccess()) {
-                    if (PhoneAccess.needsAllFilesAccess()) {
-                        val pkg = Uri.parse("package:" + context.packageName)
-                        try {
-                            launcher.launch(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, pkg))
-                        } catch (e: ActivityNotFoundException) {
-                            launcher.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
-                        }
-                    } else {
-                        storageAsk.launch(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE, android.Manifest.permission.WRITE_EXTERNAL_STORAGE))
-                    }
-                }
-            }
-            else -> when (screen) {
+        StorageAccessGate(header = { Header(title, "", back) }) {
+            when (screen) {
                 "Analyzer" -> AnalyzerScreen(back) { screen = it }
                 "Large" -> LargeScreen(back)
                 "Duplicates" -> DuplicatesScreen(back)
@@ -528,7 +549,7 @@ private fun BinScreen(onBack: () -> Unit) {
                             scope.launch {
                                 val ok = withContext(Dispatchers.IO) { RecycleBin.restore(b) }
                                 failed = !ok
-                                if (ok) items = items?.filter { it.id != b.id }
+                                if (ok) { invalidatePhoneScan(); items = items?.filter { it.id != b.id } }
                             }
                         }.padding(horizontal = 12.dp, vertical = 7.dp),
                     )

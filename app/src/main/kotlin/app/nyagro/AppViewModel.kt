@@ -615,6 +615,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private class Meta(val name: String, val mime: String, val size: Long)
 
     private fun readMeta(uri: Uri): Meta {
+        if (uri.scheme == "file") {
+            // A file picked from the phone's own file browser: no content provider, so read it directly.
+            val f = File(uri.path ?: "")
+            val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "application/octet-stream"
+            return Meta(f.name.ifEmpty { "file" }, mime, f.length())
+        }
         val cr = app().contentResolver
         var name = uri.lastPathSegment ?: "file"
         var size = -1L
