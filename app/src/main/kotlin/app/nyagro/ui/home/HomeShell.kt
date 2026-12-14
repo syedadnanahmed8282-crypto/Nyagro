@@ -6,7 +6,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import app.nyagro.transfer.inVault
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.runtime.LaunchedEffect
+import app.nyagro.transfer.VAULT_FOLDER
+import app.nyagro.ui.components.RoundIconButton
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -56,9 +61,9 @@ import app.nyagro.ui.theme.raised
 private enum class Tab(val label: String, val icon: IconKind) {
     Home("Home", IconKind.Home),
     Files("Files", IconKind.Folder),
-    Gallery("Gallery", IconKind.Image),
-    Transfers("Transfers", IconKind.Transfer),
-    Settings("Settings", IconKind.Settings),
+    Cloud("Cloud", IconKind.CloudUp),
+    Search("Search", IconKind.Search),
+    Tools("Tools", IconKind.Compress),
 }
 
 @Composable
@@ -126,8 +131,32 @@ fun HomeShell(
     }
     var tab by rememberSaveable { mutableStateOf(Tab.Home.name) }
     var tool by rememberSaveable { mutableStateOf("") }
+    var overlay by rememberSaveable { mutableStateOf("") }
+    var cloudPath by rememberSaveable { mutableStateOf("") }
+    var cloudStarred by rememberSaveable { mutableStateOf(false) }
+    var wantVaultNav by remember { mutableStateOf(false) }
+    LaunchedEffect(vaultOpen) {
+        if (vaultOpen && wantVaultNav) {
+            wantVaultNav = false
+            cloudPath = VAULT_FOLDER
+            cloudStarred = false
+            tab = Tab.Cloud.name
+        }
+    }
     val current = Tab.valueOf(tab)
     val ready = channel == ChannelState.Ready
+    val openCloud: (String, Boolean) -> Unit = { path, starOnly ->
+        cloudPath = path
+        cloudStarred = starOnly
+        tab = Tab.Cloud.name
+    }
+    val openFile: (FileItem) -> Unit = { f ->
+        when {
+            f.mime.startsWith("image/") -> onOpenImage(f.id)
+            f.mime.startsWith("video/") || f.mime.startsWith("audio/") -> onPlay(f.id)
+            else -> openCloud(f.folder, false)
+        }
+    }
     Column(Modifier.fillMaxSize().pageBackground(if (current == Tab.Home) PageKind.Blobs else PageKind.Top)) {
         Box(Modifier.weight(1f)) {
             Crossfade(targetState = current, animationSpec = tween(220), label = "tab") { t ->
@@ -136,17 +165,28 @@ fun HomeShell(
                         accountName = accountName,
                         channel = channel,
                         files = files,
+                        allFiles = everything,
                         emptyFolders = emptyFolders,
                         storageReady = ready,
+                        vaultAvailable = vaultAvailable,
+                        vaultOpen = vaultOpen,
+                        starredCount = files.count { it.id in starred },
                         loadThumb = loadThumb,
                         onPick = onPick,
                         onCreateFolder = onCreateFolder,
-                        onOpenTool = { tool = it },
-                        onSeeAll = { tab = Tab.Files.name },
-                        onOpenImage = onOpenImage,
-                        onPlay = onPlay,
+                        onOpenSearch = { tab = Tab.Search.name },
+                        onOpenSettings = { overlay = "settings" },
+                        onOpenTransfers = { overlay = "transfers" },
+                        onOpenFolder = { openCloud(it, false) },
+                        onOpenVault = { if (vaultOpen) openCloud(VAULT_FOLDER, false) else { wantVaultNav = true; onToggleVault() } },
+                        onOpenGallery = { overlay = "gallery" },
+                        onOpenMusic = { tool = "Music" },
+                        onOpenStarred = { openCloud("", true) },
+                        onSeeAll = { openCloud("", false) },
+                        onOpenFile = openFile,
                     )
-                    Tab.Files -> FilesTab(
+                    Tab.Files -> DeviceFilesTab(storageReady = ready, onPick = onPick)
+                    Tab.Cloud -> FilesTab(
                         storageReady = ready,
                         uploads = uploads,
                         files = if (vaultOpen) everything else files,
@@ -155,7 +195,7 @@ fun HomeShell(
                         loadThumb = loadThumb,
                         onDismissNotice = onDismissNotice,
                         onPick = onPick,
-                        onOpenTransfers = { tab = Tab.Transfers.name },
+                        onOpenTransfers = { overlay = "transfers" },
                         onCreateFolder = onCreateFolder,
                         onForgetFolder = onForgetFolder,
                         onMove = onMove,
@@ -169,38 +209,57 @@ fun HomeShell(
                         onToggleVault = onToggleVault,
                         starred = starred,
                         onToggleStar = onToggleStar,
+                        startPath = cloudPath,
+                        startStarred = cloudStarred,
                     )
-                    Tab.Gallery -> GalleryTab(
-                        files, loadThumb, onOpenImage, onPlay, onDelete,
-                        onDownload = { pendingDownload = it; treePicker.launch(null) },
-                        onLock = { if (vaultAvailable) onMoveToVault(it) else noLock = true },
-                    )
-                    Tab.Transfers -> TransfersTab(uploads, onDismissUpload, onRetryUpload)
-                    Tab.Settings -> SettingsTab(
-                        accountName = accountName,
-                        channel = channel,
-                        files = files,
-                        notice = notice,
-                        onDismissNotice = onDismissNotice,
-                        onRetry = onRetry,
-                        onNewStorage = onNewStorage,
-                        onNewRecoveryKey = onNewRecoveryKey,
-                        lockEnabled = lockEnabled,
-                        lockAvailable = lockAvailable,
-                        onLockChange = onLockChange,
-                        vaultOpen = vaultOpen,
-                        onToggleVault = onToggleVault,
-                        blockScreenshots = blockScreenshots,
-                        onBlockChange = onBlockChange,
-                        wifiOnly = wifiOnly,
-                        onWifiChange = onWifiChange,
-                        chargingOnly = chargingOnly,
-                        onChargingChange = onChargingChange,
+                    Tab.Search -> SearchTab(files = files, loadThumb = loadThumb, onOpenFile = openFile)
+                    Tab.Tools -> ToolsHomeTab(
+                        onOpenTool = { tool = it },
+                        onOpenGallery = { overlay = "gallery" },
+                        onOpenTransfers = { overlay = "transfers" },
+                        onOpenSettings = { overlay = "settings" },
                     )
                 }
             }
         }
-        NavPill(current) { tab = it.name }
+        NavPill(current) { t ->
+            wantVaultNav = false
+            if (t == Tab.Cloud) { cloudPath = ""; cloudStarred = false }
+            tab = t.name
+        }
+    }
+    if (overlay.isNotEmpty()) {
+        Overlay(onBack = { overlay = "" }) {
+            when (overlay) {
+                "settings" -> SettingsTab(
+                    accountName = accountName,
+                    channel = channel,
+                    files = files,
+                    notice = notice,
+                    onDismissNotice = onDismissNotice,
+                    onRetry = onRetry,
+                    onNewStorage = onNewStorage,
+                    onNewRecoveryKey = onNewRecoveryKey,
+                    lockEnabled = lockEnabled,
+                    lockAvailable = lockAvailable,
+                    onLockChange = onLockChange,
+                    vaultOpen = vaultOpen,
+                    onToggleVault = onToggleVault,
+                    blockScreenshots = blockScreenshots,
+                    onBlockChange = onBlockChange,
+                    wifiOnly = wifiOnly,
+                    onWifiChange = onWifiChange,
+                    chargingOnly = chargingOnly,
+                    onChargingChange = onChargingChange,
+                )
+                "gallery" -> GalleryTab(
+                    files, loadThumb, onOpenImage, onPlay, onDelete,
+                    onDownload = { pendingDownload = it; treePicker.launch(null) },
+                    onLock = { if (vaultAvailable) onMoveToVault(it) else noLock = true },
+                )
+                "transfers" -> TransfersTab(uploads, onDismissUpload, onRetryUpload)
+            }
+        }
     }
     if (tool.isNotEmpty()) {
         Box(Modifier.fillMaxSize().pageBackground(PageKind.Top)) {
@@ -263,36 +322,70 @@ fun HomeShell(
     }
 }
 
-/** Floating rounded bar. The open tab shows its name, the others shrink to fit narrow phones. */
+/** A page that opens over the tabs, with a back button above it. */
+@Composable
+private fun Overlay(onBack: () -> Unit, content: @Composable () -> Unit) {
+    BackHandler { onBack() }
+    Box(Modifier.fillMaxSize().pageBackground(PageKind.Top)) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, top = 8.dp)) { RoundIconButton(IconKind.Back, "Back", onBack) }
+            Box(Modifier.weight(1f)) { content() }
+        }
+    }
+}
+
+/**
+ * Floating rounded bar. Cloud is the blue circle in the middle. The open tab shows its name,
+ * the others show only an icon, and the widths add up on narrow phones too.
+ */
 @Composable
 private fun NavPill(current: Tab, onSelect: (Tab) -> Unit) {
     val shape = RoundedCornerShape(35.dp)
-    BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 16.dp, top = 6.dp)) {
-        // The open tab needs about 118dp for its icon and "Transfers"; the rest is shared by the other four.
-        val other = ((maxWidth - 18.dp - 118.dp - 16.dp) / 4).coerceIn(38.dp, 52.dp)
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(70.dp)
-                .shadow(22.dp, shape, clip = false, ambientColor = Color(0x551573CF), spotColor = Color(0x881573CF))
-                .clip(shape)
-                .background(Brush.verticalGradient(listOf(Color(0xF5FFFFFF), Color(0xE6F0F7FF))))
-                .border(1.dp, Color(0xE6C8DEF4), shape)
-                .padding(horizontal = 9.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Tab.entries.forEach { t ->
-                val selected = t == current
+    val noExpanded = current == Tab.Cloud
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(start = 20.dp, end = 20.dp, bottom = 16.dp, top = 6.dp)
+            .height(70.dp)
+            .shadow(22.dp, shape, clip = false, ambientColor = Color(0x551573CF), spotColor = Color(0x881573CF))
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(Color(0xF5FFFFFF), Color(0xE6F0F7FF))))
+            .border(1.dp, Color(0xE6C8DEF4), shape)
+            .padding(horizontal = 9.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Tab.entries.forEach { t ->
+            val selected = t == current
+            val isCloud = t == Tab.Cloud
+            val click = Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onSelect(t) }
+            if (isCloud) {
+                val circle = RoundedCornerShape(28.dp)
+                Box(
+                    (if (noExpanded) Modifier.weight(1f) else Modifier.width(56.dp)).height(56.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier
+                            .size(56.dp)
+                            .shadow(12.dp, circle, clip = false, ambientColor = Color(0x661573CF), spotColor = Color(0x991573CF))
+                            .clip(circle)
+                            .background(Brush.verticalGradient(listOf(Color(0xFF4AA8F0), NyagroColors.Sky600)))
+                            .then(click),
+                        contentAlignment = Alignment.Center,
+                    ) { NIcon(t.icon, Color.White, Modifier.size(26.dp)) }
+                }
+            } else {
                 val tint = if (selected) NyagroColors.Sky600 else Color(0xFF7C8DA1)
                 val itemShape = RoundedCornerShape(26.dp)
                 Box(
-                    (if (selected) Modifier.weight(1f) else Modifier.width(other))
+                    (if (selected) Modifier.weight(1f) else Modifier.width(44.dp))
                         .height(52.dp)
                         .then(if (selected) Modifier.shadow(10.dp, itemShape, clip = false, ambientColor = Color(0x551573CF), spotColor = Color(0x881573CF)) else Modifier)
                         .clip(itemShape)
                         .then(if (selected) Modifier.background(Brush.verticalGradient(listOf(Color.White, Color(0xFFD9EAFD)))).border(1.dp, Color(0xCCBAD6F3), itemShape) else Modifier)
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onSelect(t) },
+                        .then(click),
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

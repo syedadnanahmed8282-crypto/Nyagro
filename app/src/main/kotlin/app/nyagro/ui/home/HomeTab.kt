@@ -7,7 +7,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,30 +35,34 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.nyagro.storage.ByteFormat
 import app.nyagro.telegram.ChannelState
 import app.nyagro.transfer.FileItem
 import app.nyagro.transfer.NOTE_MIME
+import app.nyagro.transfer.VAULT_FOLDER
+import app.nyagro.transfer.inVault
 import app.nyagro.ui.components.IconChip
 import app.nyagro.ui.components.IconKind
 import app.nyagro.ui.components.NIcon
 import app.nyagro.ui.components.NyagroLogoTile
 import app.nyagro.ui.components.NyagroMark
+import app.nyagro.ui.components.SectionLabel
 import app.nyagro.ui.components.typeStyle
 import app.nyagro.ui.theme.NyagroColors
 import app.nyagro.ui.theme.raised
 import java.text.DateFormat
+import java.util.Calendar
 import java.util.Date
 
 private fun initials(name: String): String {
@@ -71,49 +74,71 @@ private fun initials(name: String): String {
     }
 }
 
-/** Overview: how much is stored, quick actions, and the latest files. */
+private fun greeting(): String {
+    val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    return when {
+        h < 5 -> "Good night"
+        h < 12 -> "Good morning"
+        h < 17 -> "Good afternoon"
+        else -> "Good evening"
+    }
+}
+
+/** Home: greeting, search, storage card, folders, vault, library and the latest files. */
 @Composable
 fun HomeTab(
     accountName: String,
     channel: ChannelState,
     files: List<FileItem>,
+    allFiles: List<FileItem>,
     emptyFolders: Set<String>,
     storageReady: Boolean,
+    vaultAvailable: Boolean,
+    vaultOpen: Boolean,
+    starredCount: Int,
     loadThumb: suspend (String) -> Bitmap?,
     onPick: (Uri, String) -> Unit,
     onCreateFolder: (String) -> Unit,
-    onOpenTool: (String) -> Unit,
+    onOpenSearch: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenTransfers: () -> Unit,
+    onOpenFolder: (String) -> Unit,
+    onOpenVault: () -> Unit,
+    onOpenGallery: () -> Unit,
+    onOpenMusic: () -> Unit,
+    onOpenStarred: () -> Unit,
     onSeeAll: () -> Unit,
-    onOpenImage: (String) -> Unit,
-    onPlay: (String) -> Unit,
+    onOpenFile: (FileItem) -> Unit,
 ) {
     val visible = remember(files) { files.filter { it.mime != NOTE_MIME } }
     val total = remember(visible) { visible.sumOf { it.size } }
     val photos = remember(visible) { visible.filter { it.mime.startsWith("image/") }.sumOf { it.size } }
     val videos = remember(visible) { visible.filter { it.mime.startsWith("video/") }.sumOf { it.size } }
     val docs = total - photos - videos
-    val folderCount = remember(visible, emptyFolders) { allFolders(visible, emptyFolders).size }
+    val folders = remember(visible, emptyFolders) { allFolders(visible, emptyFolders).filter { !it.contains('/') && it != VAULT_FOLDER } }
+    val vaultCount = remember(allFiles) { allFiles.count { it.inVault() } }
     val recent = remember(visible) { visible.sortedByDescending { it.createdAtMillis }.take(4) }
     var newFolder by remember { mutableStateOf(false) }
-    var toolsOpen by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) onPick(uri, "")
     }
+    val first = accountName.trim().substringBefore(' ').substringBefore('@').ifBlank { "there" }
+    val failed = channel is ChannelState.Failed
     val status = when (channel) {
-        ChannelState.Ready -> if (accountName.isBlank()) "Connected" else "Connected as $accountName"
+        ChannelState.Ready -> "Encrypted in your channel"
         ChannelState.Working -> "Checking your private channel"
         ChannelState.Idle -> "Getting ready"
         is ChannelState.Failed -> "Storage needs attention"
     }
-    val dot = if (channel is ChannelState.Failed) NyagroColors.Danger else NyagroColors.Sky600
 
-    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp)) {
-        Row(Modifier.fillMaxWidth().height(46.dp), verticalAlignment = Alignment.CenterVertically) {
-            NyagroLogoTile(40.dp)
-            Spacer(Modifier.width(10.dp))
-            Text("Nyagro", color = NyagroColors.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, letterSpacing = (-0.5).sp, modifier = Modifier.weight(1f))
+    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp)) {
+        Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(greeting(), color = NyagroColors.Muted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 16.sp)
+                Text(first, color = NyagroColors.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.9).sp, maxLines = 1)
+            }
             Box(
-                Modifier.size(46.dp).raised(RoundedCornerShape(23.dp), 8.dp),
+                Modifier.size(46.dp).raised(RoundedCornerShape(23.dp), 8.dp).clip(RoundedCornerShape(23.dp)).clickable(onClickLabel = "Settings") { onOpenSettings() },
                 contentAlignment = Alignment.Center,
             ) { Text(initials(accountName), color = NyagroColors.Sky600, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp) }
         }
@@ -124,16 +149,17 @@ fun HomeTab(
                 .height(48.dp)
                 .clip(RoundedCornerShape(24.dp))
                 .background(Brush.verticalGradient(listOf(Color(0xFFE3F0FD), Color(0xFFEEF6FF))))
+                .clickable(onClickLabel = "Search") { onOpenSearch() }
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(9.dp).clip(RoundedCornerShape(5.dp)).background(Brush.radialGradient(listOf(Color(0xFF7CC3FF), dot))))
+            NIcon(IconKind.Search, NyagroColors.Muted, Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
-            Text(status, color = NyagroColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
-            NIcon(IconKind.Lock, NyagroColors.Sky600, Modifier.size(14.dp))
-            Text(" Private", color = NyagroColors.Sky600, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Text("Search your files", color = NyagroColors.Muted, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
         }
         Spacer(Modifier.height(16.dp))
+
+        // Storage card with two stacked layers behind it for depth.
         Box(Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
             Box(
                 Modifier.align(Alignment.BottomCenter).offset(y = 20.dp).fillMaxWidth().padding(horizontal = 30.dp).height(60.dp)
@@ -156,8 +182,12 @@ fun HomeTab(
             ) {
                 NyagroMark(Modifier.align(Alignment.TopEnd).offset(x = 14.dp, y = (-10).dp).size(136.dp).graphicsLayer { alpha = 0.16f })
                 Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                    Text("Encrypted in your channel", color = NyagroColors.Muted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        NyagroLogoTile(24.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(status, color = if (failed) NyagroColors.Danger else NyagroColors.Muted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    }
+                    Spacer(Modifier.height(8.dp))
                     val sizeText = ByteFormat.size(total)
                     val num = sizeText.substringBefore(' ')
                     val unit = sizeText.substringAfter(' ', "B")
@@ -170,7 +200,7 @@ fun HomeTab(
                         color = NyagroColors.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 40.sp, lineHeight = 46.sp, letterSpacing = (-1.6).sp,
                     )
                     Text(
-                        (if (visible.size == 1) "1 file" else "${visible.size} files") + " · " + (if (folderCount == 1) "1 folder" else "$folderCount folders"),
+                        (if (visible.size == 1) "1 file" else "${visible.size} files") + " · " + (if (folders.size == 1) "1 folder" else "${folders.size} folders"),
                         color = NyagroColors.Muted, fontSize = 13.sp,
                     )
                     Spacer(Modifier.height(16.dp))
@@ -196,16 +226,40 @@ fun HomeTab(
         Spacer(Modifier.height(20.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             QuickAction("Upload", IconKind.Upload, Modifier.weight(1f), enabled = storageReady) { picker.launch(arrayOf("*/*")) }
-            QuickAction("New folder", IconKind.FolderPlus, Modifier.weight(1f)) { newFolder = true }
-            QuickAction("Tools", IconKind.Compress, Modifier.weight(1f)) { toolsOpen = true }
+            QuickAction("Folder", IconKind.FolderPlus, Modifier.weight(1f)) { newFolder = true }
+            QuickAction("Sync", IconKind.Transfer, Modifier.weight(1f)) { onOpenTransfers() }
         }
-        Spacer(Modifier.height(16.dp))
-        Row(Modifier.fillMaxWidth().height(22.dp), verticalAlignment = Alignment.CenterVertically) {
+
+        SectionLabel("Folders (${folders.size})")
+        folders.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                pair.forEach { f ->
+                    val count = visible.count { it.folder == f || it.folder.startsWith("$f/") }
+                    HomeFolder(f, count, Modifier.weight(1f)) { onOpenFolder(f) }
+                }
+                if (pair.size == 1) NewFolderTile(Modifier.weight(1f)) { newFolder = true }
+            }
+        }
+        if (folders.size % 2 == 0) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                NewFolderTile(Modifier.weight(1f)) { newFolder = true }
+                Spacer(Modifier.weight(1f))
+            }
+        }
+        if (vaultAvailable) VaultRow(vaultOpen, vaultCount, onOpenVault)
+
+        SectionLabel("Library")
+        Column(Modifier.fillMaxWidth().raised(RoundedCornerShape(22.dp), 12.dp).clip(RoundedCornerShape(22.dp))) {
+            LibraryRow(IconKind.Image, "Photos & videos", "Stored in your cloud", onOpenGallery)
+            LibraryDivider()
+            LibraryRow(IconKind.Music, "Music", "Audio files you have stored", onOpenMusic)
+            LibraryDivider()
+            LibraryRow(IconKind.Star, "Starred", if (starredCount == 1) "1 file" else "$starredCount files", onOpenStarred)
+        }
+
+        Row(Modifier.fillMaxWidth().padding(top = 18.dp).height(22.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Recent", color = NyagroColors.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, letterSpacing = (-0.3).sp, modifier = Modifier.weight(1f))
-            Text(
-                "See all", color = NyagroColors.Sky600, fontWeight = FontWeight.Bold, fontSize = 13.sp,
-                modifier = Modifier.clickable { onSeeAll() },
-            )
+            Text("See all", color = NyagroColors.Sky600, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.clickable { onSeeAll() })
         }
         Spacer(Modifier.height(6.dp))
         if (recent.isEmpty()) {
@@ -213,13 +267,8 @@ fun HomeTab(
         }
         recent.forEach { f ->
             val style = typeStyle(f.mime)
-            val open: (() -> Unit)? = when {
-                f.mime.startsWith("image/") -> ({ onOpenImage(f.id) })
-                f.mime.startsWith("video/") || f.mime.startsWith("audio/") -> ({ onPlay(f.id) })
-                else -> null
-            }
             Row(
-                Modifier.fillMaxWidth().height(58.dp).then(if (open != null) Modifier.clickable { open() } else Modifier),
+                Modifier.fillMaxWidth().height(58.dp).clip(RoundedCornerShape(12.dp)).clickable { onOpenFile(f) },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (f.hasThumb) {
@@ -238,35 +287,6 @@ fun HomeTab(
             }
         }
         Spacer(Modifier.height(16.dp))
-    }
-
-    if (toolsOpen) {
-        AlertDialog(
-            onDismissRequest = { toolsOpen = false },
-            title = { Text("Tools") },
-            text = {
-                Column {
-                    listOf(
-                        Triple("Notes", IconKind.Note, "Private notes, encrypted like every file"),
-                        Triple("Music", IconKind.Music, "Play the audio files you have stored"),
-                        Triple("Compress", IconKind.Compress, "Shrink photos, then store the smaller copies"),
-                    ).forEach { (name, icon, hint) ->
-                        Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { toolsOpen = false; onOpenTool(name) }.padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            IconChip(icon, NyagroColors.Sky600, Color(0xFFF3F9FF), size = 40.dp, iconSize = 20.dp, radius = 13.dp, bg2 = Color(0xFFCBE3FB))
-                            Spacer(Modifier.width(12.dp))
-                            Column {
-                                Text(name, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                Text(hint, color = NyagroColors.Muted, fontSize = 12.sp)
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { toolsOpen = false }) { Text("Close") } },
-        )
     }
 
     if (newFolder) {
@@ -313,4 +333,76 @@ private fun QuickAction(label: String, icon: IconKind, modifier: Modifier = Modi
         Spacer(Modifier.height(8.dp))
         Text(label, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
     }
+}
+
+@Composable
+private fun HomeFolder(path: String, count: Int, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    Column(
+        modifier.height(104.dp).raised(shape, 12.dp).clip(shape).clickable { onClick() }.padding(14.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Box(
+            Modifier.size(34.dp).clip(RoundedCornerShape(17.dp)).background(Brush.verticalGradient(listOf(Color(0xFFF3F9FF), Color(0xFFC9E2FB)))),
+            contentAlignment = Alignment.Center,
+        ) { NIcon(IconKind.Folder, NyagroColors.Sky600, Modifier.size(19.dp)) }
+        Column {
+            Text(path, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
+            Text(if (count == 1) "1 file" else "$count files", color = NyagroColors.Muted, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun NewFolderTile(modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    Column(
+        modifier.height(104.dp).clip(shape).background(Color(0x99EDF6FF)).border(1.5.dp, Color(0xFFB9D6F2), shape).clickable { onClick() },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        NIcon(IconKind.FolderPlus, NyagroColors.Sky600, Modifier.size(22.dp))
+        Spacer(Modifier.height(6.dp))
+        Text("New folder", color = NyagroColors.Sky600, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+    }
+}
+
+@Composable
+private fun VaultRow(open: Boolean, count: Int, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        Modifier.fillMaxWidth().height(68.dp).raised(shape, 12.dp).clip(shape).clickable { onClick() }.padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(Color(0xFF0B3A66)), contentAlignment = Alignment.Center) {
+            NIcon(IconKind.Lock, Color.White, Modifier.size(19.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Private Vault", color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text(if (open) "Unlocked · $count files" else "Encrypted · opens with your phone lock", color = NyagroColors.Muted, fontSize = 12.sp)
+        }
+        NIcon(IconKind.Chevron, NyagroColors.Sky600, Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun LibraryRow(icon: IconKind, title: String, sub: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(64.dp).clickable { onClick() }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(38.dp).clip(RoundedCornerShape(19.dp)).background(Brush.verticalGradient(listOf(Color(0xFFF3F9FF), Color(0xFFC9E2FB)))),
+            contentAlignment = Alignment.Center,
+        ) { NIcon(icon, NyagroColors.Sky600, Modifier.size(20.dp)) }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text(sub, color = NyagroColors.Muted, fontSize = 12.sp)
+        }
+        NIcon(IconKind.Chevron, Color(0xFF9AA9BA), Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun LibraryDivider() {
+    Box(Modifier.fillMaxWidth().padding(start = 66.dp).height(1.dp).background(Color(0xFFE8F1FA)))
 }

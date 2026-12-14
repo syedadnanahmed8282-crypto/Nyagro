@@ -105,7 +105,7 @@ fun NoticeCard(notice: String?, onDismiss: () -> Unit) {
     }
 }
 
-/** Folders, search, and everything stored. */
+/** The Cloud tab: folders, search, and everything stored. */
 @Composable
 fun FilesTab(
     storageReady: Boolean,
@@ -130,9 +130,11 @@ fun FilesTab(
     onToggleVault: () -> Unit,
     starred: Set<String>,
     onToggleStar: (String) -> Unit,
+    startPath: String = "",
+    startStarred: Boolean = false,
 ) {
     val context = LocalContext.current
-    var path by remember { mutableStateOf("") }
+    var path by remember { mutableStateOf(startPath) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) onPick(uri, path)
     }
@@ -158,7 +160,7 @@ fun FilesTab(
     var searchOpen by remember { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
-    var filter by remember { mutableStateOf(Filter.All) }
+    var filter by remember { mutableStateOf(if (startStarred) Filter.Starred else Filter.All) }
     var sort by remember { mutableStateOf(Sort.Newest) }
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri: Uri? ->
         val which = saving
@@ -197,7 +199,7 @@ fun FilesTab(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
-        ScreenTitle("Files") {
+        ScreenTitle("Cloud") {
             RoundIconButton(IconKind.Search, "Search", { searchOpen = !searchOpen; if (!searchOpen) query = "" })
             Box {
                 RoundIconButton(IconKind.Sort, "Sort", { sortMenu = true })
