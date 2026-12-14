@@ -1,5 +1,8 @@
 package app.nyagro.device
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Environment
 import java.io.File
@@ -33,11 +36,22 @@ data class ScanResult(val files: List<PhoneFile>, val hidden: List<PhoneFile>) {
         ScanResult(files.filter { it.path !in paths }, hidden.filter { it.path !in paths })
 }
 
-/** "All files access" is the only permission these tools need. It exists from Android 11. */
+/**
+ * What the phone tools need to read and move files in shared storage.
+ * Android 9 and older: the ordinary storage permission. Android 11 and newer: "All files access".
+ * Android 10 allows neither for an app built like this one, so the tools are not offered there.
+ */
 object PhoneAccess {
     val root: File get() = Environment.getExternalStorageDirectory()
-    fun supported(): Boolean = Build.VERSION.SDK_INT >= 30
-    fun granted(): Boolean = Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()
+    fun supported(): Boolean = Build.VERSION.SDK_INT <= 28 || Build.VERSION.SDK_INT >= 30
+    fun needsAllFilesAccess(): Boolean = Build.VERSION.SDK_INT >= 30
+    fun granted(context: Context): Boolean = when {
+        Build.VERSION.SDK_INT >= 30 -> Environment.isExternalStorageManager()
+        Build.VERSION.SDK_INT <= 28 ->
+            context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED &&
+                context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+        else -> false
+    }
 }
 
 private val IMAGE = setOf("jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp")

@@ -135,9 +135,10 @@ fun PhoneTool(tool: String, onBack: () -> Unit) {
     var screen by remember(tool) { mutableStateOf(tool) }
     BackHandler(enabled = screen != tool) { screen = tool }
     val back: () -> Unit = { if (screen != tool) screen = tool else onBack() }
-    var granted by remember { mutableStateOf(PhoneAccess.granted()) }
     val context = LocalContext.current
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { granted = PhoneAccess.granted() }
+    var granted by remember { mutableStateOf(PhoneAccess.granted(context)) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { granted = PhoneAccess.granted(context) }
+    val storageAsk = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted = PhoneAccess.granted(context) }
     val title = when (screen) {
         "Analyzer" -> "Storage analyzer"
         "Large" -> "Large files"
@@ -150,17 +151,24 @@ fun PhoneTool(tool: String, onBack: () -> Unit) {
             !PhoneAccess.supported() -> {
                 Header(title, "", back)
                 Spacer(Modifier.height(16.dp))
-                Text("These tools need Android 11 or newer.", color = NyagroColors.Muted, fontSize = 14.sp)
+                Text(
+                    "Android 10 only lets apps like this one see media files, so these tools are not available on it. They work on Android 9 and older, and on Android 11 and newer.",
+                    color = NyagroColors.Muted, fontSize = 14.sp, lineHeight = 21.sp,
+                )
             }
             !granted -> {
                 Header(title, "", back)
                 Spacer(Modifier.height(16.dp))
-                GateCard {
-                    val pkg = Uri.parse("package:" + context.packageName)
-                    try {
-                        launcher.launch(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, pkg))
-                    } catch (e: ActivityNotFoundException) {
-                        launcher.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                GateCard(allFiles = PhoneAccess.needsAllFilesAccess()) {
+                    if (PhoneAccess.needsAllFilesAccess()) {
+                        val pkg = Uri.parse("package:" + context.packageName)
+                        try {
+                            launcher.launch(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, pkg))
+                        } catch (e: ActivityNotFoundException) {
+                            launcher.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                        }
+                    } else {
+                        storageAsk.launch(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE, android.Manifest.permission.WRITE_EXTERNAL_STORAGE))
                     }
                 }
             }
@@ -188,11 +196,11 @@ private fun Header(title: String, sub: String, onBack: () -> Unit, actions: @Com
 }
 
 @Composable
-private fun GateCard(onAllow: () -> Unit) {
+private fun GateCard(allFiles: Boolean, onAllow: () -> Unit) {
     Column(Modifier.fillMaxWidth().raised(RoundedCornerShape(26.dp), 14.dp).padding(22.dp)) {
         NIcon(IconKind.Shield, NyagroColors.Sky600, Modifier.size(34.dp))
         Spacer(Modifier.height(12.dp))
-        Text("Allow access to all files", color = NyagroColors.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+        Text(if (allFiles) "Allow access to all files" else "Allow access to your files", color = NyagroColors.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
         Spacer(Modifier.height(6.dp))
         Text(
             "To find large files, duplicates and hidden files, Nyagro reads the names, sizes and dates of files on this phone. " +
@@ -200,7 +208,7 @@ private fun GateCard(onAllow: () -> Unit) {
             color = NyagroColors.Muted, fontSize = 14.sp, lineHeight = 21.sp,
         )
         Spacer(Modifier.height(16.dp))
-        GradientButton("Open settings to allow", onClick = onAllow, modifier = Modifier.fillMaxWidth())
+        GradientButton(if (allFiles) "Open settings to allow" else "Allow", onClick = onAllow, modifier = Modifier.fillMaxWidth())
     }
 }
 
