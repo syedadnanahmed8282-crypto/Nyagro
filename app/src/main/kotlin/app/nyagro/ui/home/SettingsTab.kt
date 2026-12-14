@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -31,7 +32,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -49,6 +52,7 @@ import app.nyagro.ui.components.ScreenTitle
 import app.nyagro.ui.components.SectionLabel
 import app.nyagro.ui.components.GradientButton
 import app.nyagro.ui.theme.NyagroColors
+import app.nyagro.ui.theme.raised
 
 @Composable
 fun SettingsTab(
@@ -95,7 +99,7 @@ fun SettingsTab(
         Spacer(Modifier.height(12.dp))
         Group {
             Row(Modifier.fillMaxWidth().height(74.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(46.dp).clip(RoundedCornerShape(23.dp)).background(NyagroColors.Sky100), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(46.dp).raised(RoundedCornerShape(23.dp), 8.dp), contentAlignment = Alignment.Center) {
                     Text(initials, color = NyagroColors.Sky600, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
                 }
                 Spacer(Modifier.width(12.dp))
@@ -115,6 +119,14 @@ fun SettingsTab(
             }
         }
 
+        Spacer(Modifier.height(12.dp))
+        ResponsibilityCard()
+
+        SectionLabel("Appearance")
+        Group {
+            SettingRow(IconKind.Image, "Theme", "Nyagro has one light theme for now", "Light", enabled = false) { }
+        }
+
         SectionLabel("Security")
         Group {
             SwitchRow(
@@ -125,11 +137,11 @@ fun SettingsTab(
             Divider()
             SwitchRow(IconKind.Phone, "Block screenshots", "Hide Nyagro in the app switcher and stop screenshots", blockScreenshots, onBlockChange, true)
             Divider()
-            SettingRow(IconKind.Lock, "Private vault", if (vaultOpen) "Unlocked · tap to lock" else if (lockAvailable) "Locked" else "Needs a screen lock", enabled = lockAvailable) { onToggleVault() }
+            SettingRow(IconKind.Lock, "Private vault", "Encrypted files behind your phone lock", if (vaultOpen) "Unlocked" else if (lockAvailable) "Locked" else "Needs lock", enabled = lockAvailable) { onToggleVault() }
             Divider()
-            SettingRow(IconKind.Key, "Recovery key", "Create new", enabled = ready) { confirmKey = true }
+            SettingRow(IconKind.Key, "Recovery key", "Needed to restore your files on a new phone", "Create new", enabled = ready) { confirmKey = true }
             Divider()
-            SettingRow(IconKind.Lock, "Encryption", "AES-256", enabled = false) { }
+            SettingRow(IconKind.Lock, "Encryption", "Applied on this phone before upload", "AES-256", enabled = false) { }
         }
         Text(
             "Files are encrypted on this phone before they reach Telegram. The key never leaves your phone, and Telegram only sees random data.",
@@ -138,21 +150,21 @@ fun SettingsTab(
 
         SectionLabel("Transfers")
         Group {
-            SwitchRow(IconKind.Wifi, "Wi-Fi only", "Wait for Wi-Fi before uploading or saving", wifiOnly, onWifiChange, true)
+            SwitchRow(IconKind.Wifi, "Upload on Wi-Fi only", "Wait for Wi-Fi before uploading or saving", wifiOnly, onWifiChange, true)
             Divider()
-            SwitchRow(IconKind.Bolt, "Only while charging", "Big transfers wait until you plug in", chargingOnly, onChargingChange, true)
+            SwitchRow(IconKind.Bolt, "Upload only while charging", "Big transfers wait until you plug in", chargingOnly, onChargingChange, true)
         }
 
         SectionLabel("Storage")
         Group {
             SettingRow(
-                IconKind.Folder, "Your files",
+                IconKind.Folder, "Your files", "Stored in your private channel",
                 if (stored.isEmpty()) "None yet" else "${stored.size} · ${ByteFormat.size(stored.sumOf { it.size })}",
                 enabled = false,
             ) { }
             Divider()
             SettingRow(
-                IconKind.Transfer, "Private channel",
+                IconKind.Transfer, "Private channel", "Where the encrypted parts live",
                 when (channel) {
                     ChannelState.Ready -> "Ready"
                     ChannelState.Working -> "Checking"
@@ -184,7 +196,7 @@ fun SettingsTab(
 
         SectionLabel("About")
         Group {
-            SettingRow(IconKind.Shield, "Nyagro ${BuildConfig.VERSION_NAME}", "from Ahmed Rasel", enabled = false) { }
+            SettingRow(IconKind.Shield, "About Nyagro", "from Ahmed Rasel", "Version ${BuildConfig.VERSION_NAME}", enabled = false) { }
         }
         Spacer(Modifier.height(16.dp))
     }
@@ -222,9 +234,52 @@ fun SettingsTab(
 private fun Group(content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(22.dp)
     Column(
-        Modifier.fillMaxWidth().clip(shape).background(Color.White).border(1.dp, NyagroColors.Line, shape).padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().raised(shape, 12.dp).clip(shape).padding(horizontal = 16.dp),
         content = content,
     )
+}
+
+private data class Note(val icon: IconKind, val title: String, val body: String)
+
+private val responsibilityNotes = listOf(
+    Note(IconKind.Key, "Keep your account secure", "Turn on Two-Step Verification in Telegram (Settings, Privacy and Security) and never share your login code with anyone."),
+    Note(IconKind.Shield, "Follow Telegram's Terms of Service", "Telegram can restrict or delete accounts that break its rules, for example by storing or sharing illegal content."),
+    Note(IconKind.Bolt, "Stay active", "Telegram deletes accounts that stay inactive for a set period. Open Telegram and send one message every few months."),
+    Note(IconKind.Lock, "If your account is lost, your files are lost too", "Nyagro cannot recover them. Keep your recovery key safe, since only you hold it."),
+)
+
+/** A card that opens to four things to know about keeping the Telegram account that holds the files. */
+@Composable
+private fun ResponsibilityCard() {
+    var open by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(22.dp)
+    Column(Modifier.fillMaxWidth().raised(shape, 12.dp).clip(shape).clickable { open = !open }.padding(horizontal = 16.dp, vertical = 14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconChip(IconKind.Shield, Color(0xFFC26A1F), Color(0xFFFFF6EE), size = 40.dp, iconSize = 20.dp, radius = 13.dp, bg2 = Color(0xFFFAD8BC))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Your Telegram account, your responsibility", color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text("4 things to know · 1 min read", color = NyagroColors.Muted, fontSize = 12.sp)
+            }
+            NIcon(IconKind.Chevron, NyagroColors.NavInactive, Modifier.size(20.dp).graphicsLayer { rotationZ = if (open) 90f else 0f })
+        }
+        if (open) {
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFE8F1FA)))
+            Spacer(Modifier.height(8.dp))
+            Text("Nyagro stores your files in your own Telegram account, encrypted on your phone before they are sent.", color = NyagroColors.Muted, fontSize = 12.sp, lineHeight = 17.sp)
+            responsibilityNotes.forEach { n ->
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                    NIcon(n.icon, NyagroColors.Muted, Modifier.size(20.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(n.title, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(n.body, color = NyagroColors.Muted, fontSize = 12.sp, lineHeight = 17.sp)
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -233,26 +288,38 @@ private fun Divider() {
 }
 
 @Composable
-private fun SettingRow(icon: IconKind, label: String, value: String, enabled: Boolean, onClick: () -> Unit) {
+private fun SettingRow(icon: IconKind, label: String, hint: String, value: String, enabled: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(52.dp).then(if (enabled) Modifier.clickable { onClick() } else Modifier),
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).then(if (enabled) Modifier.clickable { onClick() } else Modifier).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconChip(icon, NyagroColors.Sky600, NyagroColors.Sky100, size = 32.dp, iconSize = 18.dp, radius = 11.dp, lifted = false)
+        Puck(icon)
         Spacer(Modifier.width(12.dp))
-        Text(label, color = NyagroColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            Text(label, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text(hint, color = NyagroColors.Muted, fontSize = 12.sp)
+        }
+        Spacer(Modifier.width(8.dp))
         Text(value, color = if (enabled) NyagroColors.Sky600 else NyagroColors.Muted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         if (enabled) NIcon(IconKind.Chevron, NyagroColors.NavInactive, Modifier.size(18.dp))
     }
 }
 
 @Composable
+private fun Puck(icon: IconKind) {
+    Box(
+        Modifier.size(38.dp).clip(RoundedCornerShape(19.dp)).background(Brush.verticalGradient(listOf(Color(0xFFF3F9FF), Color(0xFFC9E2FB)))),
+        contentAlignment = Alignment.Center,
+    ) { NIcon(icon, NyagroColors.Sky600, Modifier.size(20.dp)) }
+}
+
+@Composable
 private fun SwitchRow(icon: IconKind, label: String, hint: String, on: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconChip(icon, NyagroColors.Sky600, NyagroColors.Sky100, size = 32.dp, iconSize = 18.dp, radius = 11.dp, lifted = false)
+    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Puck(icon)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(label, color = NyagroColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text(label, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Text(hint, color = NyagroColors.Muted, fontSize = 12.sp)
         }
         NSwitch(on, onChange, enabled = enabled)
