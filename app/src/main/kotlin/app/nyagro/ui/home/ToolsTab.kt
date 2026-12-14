@@ -70,6 +70,7 @@ fun ToolsTab(
     when (tool) {
         "Notes" -> Notes(files, storageReady, onReadNote, onSaveNote, onDeleteNote, onBack)
         "Music" -> Music(files, onPlay, onBack)
+        "Analyzer", "Large", "Duplicates", "Bin", "Hidden" -> PhoneTool(tool, onBack)
         else -> Compress(uploads, storageReady, onCompress, onDismissUpload, onRetryUpload, onBack)
     }
 }

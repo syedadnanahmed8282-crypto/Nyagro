@@ -33,7 +33,7 @@ import app.nyagro.ui.components.SectionLabel
 import app.nyagro.ui.theme.NyagroColors
 import app.nyagro.ui.theme.raised
 
-/** The Tools tab: what works today for your cloud, and the phone tools that are still to come. */
+/** The Tools tab: tools for your cloud, and tools for this phone's own storage. */
 @Composable
 fun ToolsHomeTab(
     onOpenTool: (String) -> Unit,
@@ -57,17 +57,17 @@ fun ToolsHomeTab(
             ToolDivider()
             ToolRow(IconKind.Settings, "Settings", "Account, security and transfers") { onOpenSettings() }
         }
-        SectionLabel("On this phone, coming later")
+        SectionLabel("On this phone")
         ToolGroup {
-            ToolRow(IconKind.Phone, "Storage analyzer", "See what fills your phone", soon = true) { }
+            ToolRow(IconKind.Phone, "Storage analyzer", "See what fills your phone") { onOpenTool("Analyzer") }
             ToolDivider()
-            ToolRow(IconKind.File, "Large files", "Find the biggest files", soon = true) { }
+            ToolRow(IconKind.File, "Large files", "Files over 50 MB, biggest first") { onOpenTool("Large") }
             ToolDivider()
-            ToolRow(IconKind.Compress, "Duplicates", "Keep one copy of each", soon = true) { }
+            ToolRow(IconKind.Compress, "Duplicates", "Identical copies taking extra space") { onOpenTool("Duplicates") }
             ToolDivider()
-            ToolRow(IconKind.Trash, "Recycle bin", "Restore deleted files", soon = true) { }
+            ToolRow(IconKind.Trash, "Recycle bin", "Restore or permanently delete") { onOpenTool("Bin") }
             ToolDivider()
-            ToolRow(IconKind.Lock, "Hidden files", "Files that start with a dot", soon = true) { }
+            ToolRow(IconKind.Lock, "Hidden files", "Files and folders starting with a dot") { onOpenTool("Hidden") }
         }
         Spacer(Modifier.height(16.dp))
     }
