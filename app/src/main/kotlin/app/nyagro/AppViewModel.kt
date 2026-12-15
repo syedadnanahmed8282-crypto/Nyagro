@@ -22,6 +22,8 @@ import app.nyagro.telegram.ErrorText
 import app.nyagro.telegram.StorageChannel
 import app.nyagro.telegram.TdClient
 import app.nyagro.telegram.TdException
+import app.nyagro.storage.JournalEntry
+import app.nyagro.storage.JournalStore
 import app.nyagro.transfer.FileItem
 import app.nyagro.transfer.TRASH_DAYS
 import app.nyagro.transfer.TRASH_FOLDER
@@ -610,6 +612,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun retryUpload(id: String) {
+        if (interrupted.containsKey(id)) {
+            resumeInterrupted(id)
+            return
+        }
         val (uri, folder) = sources[id] ?: return
         _uploads.update { list -> list.filterNot { it.id == id } }
         sources.remove(id)
@@ -639,6 +645,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     .sortedByDescending { it.createdAtMillis }
                     .map { FileItem(it.fileIdHex, it.name, it.mime, it.plainSize, it.createdAtMillis, it.chunks.size, it.folder, it.thumbMessageId != 0L) }
                 syncTrash(_files.value)
+                loadInterrupted()
             } catch (e: Exception) {
                 // The list stays as it was; uploads and status cards report real problems.
             }
@@ -701,6 +708,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun dismissUpload(id: String) {
+        if (interrupted.containsKey(id)) discardInterrupted(id)
         _uploads.update { list -> list.filterNot { it.id == id && (it.status == UploadStatus.Done || it.status == UploadStatus.Failed) } }
     }
 
@@ -719,6 +727,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // Not every provider allows it; the current grant is enough while the app is open.
         }
         _uploads.update { it + UploadItem(id, meta.name, meta.size.coerceAtLeast(0), 0, UploadStatus.Queued) }
+        launchUpload(id, uri, meta, folder, null)
+    }
+
+    private fun launchUpload(id: String, uri: Uri, meta: Meta, folder: String, resume: JournalEntry?) {
         val job = viewModelScope.launch {
             uploadMutex.withLock {
                 var copy: File? = null
@@ -741,7 +753,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         source = SourceFile(meta.name, meta.mime, tmp.length(), thumb, folder) { tmp.inputStream() }
                         update(id) { it.copy(totalBytes = tmp.length()) }
                     }
-                    runUpload(id, client, source, thumb)
+                    runUpload(id, client, source, thumb, journalUri = uri.toString(), resume = resume)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -779,17 +791,124 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         beforeChunk = gate,
     )
 
+    private fun journalStore() = JournalStore(File(app().noBackupFilesDir, "journal"))
+
+    private val interrupted = java.util.concurrent.ConcurrentHashMap<String, JournalEntry>()
+    private var journalLoaded = false
+
+    /**
+     * Uploads the system stopped (the app was closed while they ran) come back as rows the person can continue.
+     * Nothing starts by itself.
+     */
+    private fun loadInterrupted() {
+        if (journalLoaded) return
+        journalLoaded = true
+        val entries = try {
+            journalStore().list(sessionKeys())
+        } catch (_: Exception) {
+            return
+        }
+        val rows = entries.map { e ->
+            val id = UUID.randomUUID().toString()
+            interrupted[id] = e
+            id to e
+        }
+        if (rows.isEmpty()) return
+        _uploads.update { list ->
+            list + rows.map { (id, e) ->
+                val layout = app.nyagro.crypto.FrameLayout(e.size)
+                val done = try { (0 until e.refs.size).sumOf { layout.chunkPlainLength(it) } } catch (_: Exception) { 0L }
+                UploadItem(id, e.name, e.size, done, UploadStatus.Failed, "Stopped when the app was closed. Tap Retry to continue.")
+            }
+        }
+    }
+
+    /** Continues an interrupted upload from the first piece that was not sent. */
+    private fun resumeInterrupted(id: String) {
+        val entry = interrupted.remove(id) ?: return
+        _uploads.update { list -> list.filterNot { it.id == id } }
+        val uri = Uri.parse(entry.uri)
+        val meta = Meta(entry.name, entry.mime, entry.size)
+        val newId = UUID.randomUUID().toString()
+        sources[newId] = uri to entry.folder
+        // If it fails before sending anything (for example Wi-Fi only), Retry still continues from the same place.
+        interrupted[newId] = entry
+        val layout = app.nyagro.crypto.FrameLayout(entry.size)
+        val done = try { (0 until entry.refs.size).sumOf { layout.chunkPlainLength(it) } } catch (_: Exception) { 0L }
+        _uploads.update { it + UploadItem(newId, entry.name, entry.size, done, UploadStatus.Queued) }
+        launchUpload(newId, uri, meta, entry.folder, entry)
+    }
+
+    /** Gives up an interrupted upload: removes the pieces already in the channel and the journal. */
+    private fun discardInterrupted(id: String) {
+        val entry = interrupted.remove(id) ?: return
+        journalStore().delete(entry.hex)
+        val ids = entry.refs.map { it.messageId }
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            uploadMutex.withLock {
+                try {
+                    val client = td ?: return@withLock
+                    val req = TdApi.DeleteMessages()
+                    req.chatId = prefs.storageChatId
+                    req.messageIds = ids.toLongArray()
+                    req.revoke = true
+                    client.call(req)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Best effort. The pieces are unreadable without the key anyway.
+                }
+            }
+        }
+    }
+
     private fun thumbStore() = ThumbStore(File(app().noBackupFilesDir, "thumbs"))
 
     /** Runs one upload and keeps the preview locally. The caller holds the transfer lock. */
-    private suspend fun runUpload(id: String, client: TdClient, source: SourceFile, thumb: ByteArray?): app.nyagro.storage.FileManifest {
+    private suspend fun runUpload(
+        id: String,
+        client: TdClient,
+        source: SourceFile,
+        thumb: ByteArray?,
+        journalUri: String? = null,
+        resume: JournalEntry? = null,
+    ): app.nyagro.storage.FileManifest {
         val gate: suspend () -> Unit = { if (id in pausedIds.value) pausedIds.first { id !in it } }
-        val manifest = uploader(client, gate).upload(source) { done, phase, _, _ ->
-            if (id in cancelledIds) return@upload
-            update(id) {
-                it.copy(doneBytes = done, status = if (phase == Phase.Uploading) UploadStatus.Uploading else UploadStatus.Encrypting)
+        var journalHex: String? = resume?.hex
+        val manifest = try {
+            uploader(client, gate).upload(
+                source,
+                resume = resume,
+                onCheckpoint = { cp ->
+                    // After each finished piece, so the system closing the app does not lose the work done so far.
+                    if (journalUri != null) {
+                        try {
+                            val entry = JournalEntry(
+                                cp.fileId, cp.noncePrefix, cp.wrappedKey, cp.refs, cp.prefixHash,
+                                source.name, source.mime, source.size, source.folder, journalUri,
+                            )
+                            journalStore().save(entry, sessionKeys())
+                            journalHex = entry.hex
+                        } catch (_: Exception) {
+                            // Without a journal the upload still works; it just cannot be continued after a system stop.
+                        }
+                    }
+                },
+            ) { done, phase, _, _ ->
+                if (id in cancelledIds) return@upload
+                update(id) {
+                    it.copy(doneBytes = done, status = if (phase == Phase.Uploading) UploadStatus.Uploading else UploadStatus.Encrypting)
+                }
             }
+        } catch (e: Throwable) {
+            // The uploader has already deleted the pieces it sent, so the journal would point at nothing.
+            journalHex?.let { journalStore().delete(it) }
+            interrupted.remove(id)
+            throw e
         }
+        journalStore().delete(manifest.fileIdHex)
+        interrupted.remove(id)
         if (thumb != null) {
             try {
                 val hex = manifest.fileIdHex

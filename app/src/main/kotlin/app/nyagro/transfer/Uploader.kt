@@ -6,6 +6,7 @@ import app.nyagro.crypto.FrameLayout
 import app.nyagro.crypto.KeyHierarchy
 import app.nyagro.storage.ChunkRef
 import app.nyagro.storage.FileManifest
+import app.nyagro.storage.JournalEntry
 import app.nyagro.storage.ManifestStore
 import app.nyagro.storage.ThumbStore
 import app.nyagro.telegram.ErrorText
@@ -39,6 +40,15 @@ class SourceFile(
 
 enum class Phase { Encrypting, Uploading, Finishing }
 
+/** Where an upload stands after a finished piece, so it can be continued if the app is closed by the system. */
+class Checkpoint(
+    val fileId: ByteArray,
+    val noncePrefix: ByteArray,
+    val wrappedKey: ByteArray,
+    val refs: List<ChunkRef>,
+    val prefixHash: ByteArray,
+)
+
 /**
  * Encrypts a file chunk by chunk and stores each chunk as one opaque document in the storage channel.
  * Chunks go up one after another, never in parallel, and every Telegram rate-limit answer is obeyed.
@@ -57,24 +67,48 @@ class Uploader(
 
     suspend fun upload(
         source: SourceFile,
+        resume: JournalEntry? = null,
+        onCheckpoint: (Checkpoint) -> Unit = {},
         onProgress: (doneBytes: Long, phase: Phase, chunk: Int, chunks: Int) -> Unit,
     ): FileManifest = withContext(Dispatchers.IO) {
         workDir.mkdirs()
-        val fileId = ByteArray(FrameCipher.FILE_ID_LEN).also { random.nextBytes(it) }
-        val prefix = ByteArray(FrameCipher.PREFIX_LEN).also { random.nextBytes(it) }
-        val dek = KeyHierarchy.newFileKey(random)
+        val fileId = resume?.fileId ?: ByteArray(FrameCipher.FILE_ID_LEN).also { random.nextBytes(it) }
+        val prefix = resume?.noncePrefix ?: ByteArray(FrameCipher.PREFIX_LEN).also { random.nextBytes(it) }
+        val dek = if (resume != null) keys.unwrapFileKey(fileId, KEY_VERSION, resume.wrappedKey) else KeyHierarchy.newFileKey(random)
+        val wrappedKey = resume?.wrappedKey ?: keys.wrapFileKey(fileId, KEY_VERSION, dek)
         val layout = FrameLayout(source.size)
         val codec = ChunkCodec(FrameCipher(dek, fileId, prefix), layout)
         val digest = MessageDigest.getInstance("SHA-256")
         val refs = ArrayList<ChunkRef>()
         val hex = FileManifest.hex(fileId)
         var done = 0L
+        if (resume != null) {
+            // Pieces are sent one after another, so the finished ones are always 0..k-1.
+            refs.addAll(resume.refs)
+            refs.forEachIndexed { i, r -> require(r.index == i) { "upload journal is out of order" } }
+            require(refs.size <= layout.chunkCount) { "upload journal does not match the file" }
+            done = (0 until refs.size).sumOf { layout.chunkPlainLength(it) }
+        }
         var manifestSaved = false
         var thumbMessageId = 0L
         try {
             source.open().use { raw ->
                 val input = DigestInputStream(BufferedInputStream(raw, 1 shl 16), digest)
-                for (chunk in 0 until layout.chunkCount) {
+                if (resume != null && done > 0) {
+                    // Read the bytes that were already sent, only to rebuild the file hash and to prove the file is unchanged.
+                    val sink = ByteArray(1 shl 16)
+                    var left = done
+                    while (left > 0) {
+                        val r = input.read(sink, 0, min(sink.size.toLong(), left).toInt())
+                        if (r < 0) throw java.io.IOException("The file is shorter than before. Upload it again.")
+                        left -= r
+                    }
+                    val now = (digest.clone() as MessageDigest).digest()
+                    if (!MessageDigest.isEqual(now, resume.prefixHash)) {
+                        throw java.io.IOException("The file changed since the upload stopped. Upload it again.")
+                    }
+                }
+                for (chunk in refs.size until layout.chunkCount) {
                     beforeChunk()
                     val tmp = File(workDir, "$hex-$chunk.bin")
                     try {
@@ -86,6 +120,7 @@ class Uploader(
                         val sent = withRetry { td.sendAndAwait(chatId, document(tmp), CHUNK_TIMEOUT_MS) }
                         refs += ChunkRef(chunk, sent.id, tmp.length())
                         done += layout.chunkPlainLength(chunk)
+                        onCheckpoint(Checkpoint(fileId, prefix, wrappedKey, refs.toList(), (digest.clone() as MessageDigest).digest()))
                     } finally {
                         tmp.delete()
                     }
@@ -112,7 +147,7 @@ class Uploader(
                 noncePrefix = prefix,
                 frameSize = layout.frameSize,
                 framesPerChunk = layout.framesPerChunk,
-                wrappedKey = keys.wrapFileKey(fileId, KEY_VERSION, dek),
+                wrappedKey = wrappedKey,
                 sha256 = digest.digest(),
                 chunks = refs.toList(),
                 folder = source.folder,
