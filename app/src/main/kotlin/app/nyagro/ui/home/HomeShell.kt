@@ -248,6 +248,7 @@ fun HomeShell(
             when (overlay) {
                 "settings" -> SettingsTab(
                     accountName = accountName,
+                    avatar = avatar,
                     channel = channel,
                     files = files,
                     notice = notice,

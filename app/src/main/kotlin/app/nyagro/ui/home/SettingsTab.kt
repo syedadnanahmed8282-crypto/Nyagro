@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -59,6 +60,7 @@ import app.nyagro.ui.theme.raised
 @Composable
 fun SettingsTab(
     accountName: String,
+    avatar: android.graphics.Bitmap? = null,
     channel: ChannelState,
     files: List<FileItem>,
     notice: String?,
@@ -102,7 +104,15 @@ fun SettingsTab(
         Group {
             Row(Modifier.fillMaxWidth().height(74.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(46.dp).raised(RoundedCornerShape(23.dp), 8.dp), contentAlignment = Alignment.Center) {
-                    Text(initials, color = NyagroColors.Sky600, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+                    if (avatar != null) {
+                        androidx.compose.foundation.Image(
+                            avatar.asImageBitmap(), null,
+                            Modifier.fillMaxSize().clip(RoundedCornerShape(23.dp)),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        )
+                    } else {
+                        Text(initials, color = NyagroColors.Sky600, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+                    }
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
