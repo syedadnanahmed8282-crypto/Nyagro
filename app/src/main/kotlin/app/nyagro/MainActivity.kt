@@ -24,7 +24,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.viewModels
+import androidx.lifecycle.ViewModelProvider
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -48,7 +48,12 @@ import app.nyagro.ui.splash.SplashScreen
 import app.nyagro.ui.theme.NyagroTheme
 
 class MainActivity : ComponentActivity() {
-    private val vm: AppViewModel by viewModels()
+    private val vm: AppViewModel by lazy {
+        ViewModelProvider(
+            (application as NyagroApp).viewModels,
+            ViewModelProvider.AndroidViewModelFactory.getInstance(application),
+        )[AppViewModel::class.java]
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // The app is light only, so bars stay transparent with dark icons.
@@ -57,6 +62,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        vm.screenBack()
         setContent {
             NyagroTheme {
                 val auth by vm.authState.collectAsState()
@@ -244,6 +250,12 @@ class MainActivity : ComponentActivity() {
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         app.nyagro.ui.home.PipState.active = isInPictureInPictureMode
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        // A turn of the screen is not leaving. Otherwise the ViewModel stays only while a transfer still runs.
+        if (!isChangingConfigurations) vm.screenGone()
     }
 
     override fun onStop() {

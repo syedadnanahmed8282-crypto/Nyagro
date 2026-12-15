@@ -39,6 +39,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.nyagro.BuildConfig
 import app.nyagro.storage.ByteFormat
 import app.nyagro.telegram.ChannelState
@@ -154,6 +156,8 @@ fun SettingsTab(
             Divider()
             SwitchRow(IconKind.Bolt, "Upload only while charging", "Big transfers wait until you plug in", chargingOnly, onChargingChange, true)
         }
+        Spacer(Modifier.height(12.dp))
+        KeepRunningCard()
 
         SectionLabel("Storage")
         Group {
@@ -325,3 +329,86 @@ private fun SwitchRow(icon: IconKind, label: String, hint: String, on: Boolean, 
         NSwitch(on, onChange, enabled = enabled)
     }
 }
+
+/** Phone makers stop background apps to save battery. This card helps the person let Nyagro finish its transfers. */
+@Composable
+private fun KeepRunningCard() {
+    val context = LocalContext.current
+    var open by remember { mutableStateOf(false) }
+    var allowed by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        allowed = try {
+            context.getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
+        } catch (_: Exception) {
+            false
+        }
+        onPauseOrDispose { }
+    }
+    fun openSettings(batteryList: Boolean) {
+        val first = if (batteryList) android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        else android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + context.packageName))
+        try {
+            context.startActivity(first)
+        } catch (_: Exception) {
+            try {
+                context.startActivity(
+                    android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + context.packageName)),
+                )
+            } catch (_: Exception) {
+            }
+        }
+    }
+    val shape = RoundedCornerShape(22.dp)
+    Column(Modifier.fillMaxWidth().raised(shape, 12.dp).clip(shape).clickable { open = !open }.padding(horizontal = 16.dp, vertical = 14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconChip(IconKind.Bolt, NyagroColors.Sky600, NyagroColors.Sky100, size = 40.dp, iconSize = 20.dp, radius = 13.dp, bg2 = Color(0xFFCFE6FB))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Keep transfers running", color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text(
+                    if (allowed) "Battery limits are off for Nyagro" else "Some phones stop big uploads in the background",
+                    color = NyagroColors.Muted, fontSize = 12.sp,
+                )
+            }
+            NIcon(IconKind.Chevron, NyagroColors.NavInactive, Modifier.size(20.dp).graphicsLayer { rotationZ = if (open) 90f else 0f })
+        }
+        if (open) {
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFE8F1FA)))
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Vivo, Xiaomi, Realme, Oppo and Samsung phones often close apps that run in the background. " +
+                    "A transfer keeps going if you allow it below. Menu names change a little between phone versions.",
+                color = NyagroColors.Muted, fontSize = 12.sp, lineHeight = 17.sp,
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Battery settings", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(NyagroColors.Sky600).clickable { openSettings(true) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                )
+                Text(
+                    "App settings", color = NyagroColors.Sky600, fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(NyagroColors.Sky100).clickable { openSettings(false) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                )
+            }
+            keepRunningSteps.forEach { (brand, steps) ->
+                Column(Modifier.padding(top = 12.dp)) {
+                    Text(brand, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text(steps, color = NyagroColors.Muted, fontSize = 12.sp, lineHeight = 17.sp)
+                }
+            }
+            Text(
+                "On any phone: open the recent apps screen and lock Nyagro there (pull the card down, or tap the lock or menu icon on it) so the cleaner does not close it.",
+                color = NyagroColors.Muted, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 12.dp),
+            )
+        }
+    }
+}
+
+private val keepRunningSteps = listOf(
+    "Vivo" to "Settings > Battery > Background power consumption management > Nyagro > Allow high background power consumption. Also allow Auto-start for Nyagro in i Manager > Apps, or in Settings > Apps.",
+    "Xiaomi" to "Settings > Apps > Manage apps > Nyagro: turn on Autostart, and set Battery saver to No restrictions.",
+    "Realme and Oppo" to "Settings > Battery > App battery management > Nyagro > Allow background activity. Also allow Auto-launch for Nyagro in App management.",
+    "Samsung" to "Settings > Battery > Background usage limits > Never sleeping apps > add Nyagro.",
+)

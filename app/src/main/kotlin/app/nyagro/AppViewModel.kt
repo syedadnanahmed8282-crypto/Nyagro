@@ -580,9 +580,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     text to percent
                 }
             }.distinctUntilChanged().collect { state ->
-                if (state == null) TransferService.stop(app()) else TransferService.show(app(), state.first, state.second)
+                if (state == null) {
+                    TransferService.stop(app())
+                    if (screenIsGone) releaseSelf()
+                } else {
+                    TransferService.show(app(), state.first, state.second)
+                }
             }
         }
+    }
+
+    private var screenIsGone = false
+
+    fun screenBack() {
+        screenIsGone = false
+    }
+
+    /** The screen was closed. Keep going only while a transfer still runs; release everything otherwise. */
+    fun screenGone() {
+        screenIsGone = true
+        val busy = _uploads.value.any {
+            it.status == UploadStatus.Queued || it.status == UploadStatus.Encrypting || it.status == UploadStatus.Uploading
+        }
+        if (!busy) releaseSelf()
+    }
+
+    private fun releaseSelf() {
+        (getApplication<Application>() as? app.nyagro.NyagroApp)?.releaseViewModels()
     }
 
     fun retryUpload(id: String) {
