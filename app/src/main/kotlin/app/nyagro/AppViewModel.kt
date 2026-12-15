@@ -566,6 +566,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         clearPlayDir()
+        // A new process has no transfer running, so anything left in the upload work folder came from a stopped one.
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                File(app().cacheDir, "upload").listFiles()?.forEach { it.delete() }
+            } catch (_: Exception) {
+            }
+        }
         // Keep the app process alive (with a notification) while a transfer runs, so leaving the app does not stop it.
         viewModelScope.launch {
             _uploads.map { list ->
