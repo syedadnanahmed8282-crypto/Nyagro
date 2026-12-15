@@ -99,6 +99,7 @@ fun HomeShell(
     onDismissUpload: (String) -> Unit,
     onRetryUpload: (String) -> Unit,
     onCancelUpload: (String) -> Unit = {},
+    avatar: android.graphics.Bitmap? = null,
     onPauseUpload: (String) -> Unit = {},
     trashInfo: Map<String, TrashInfo> = emptyMap(),
     onRestore: (String) -> Unit = {},
@@ -172,6 +173,7 @@ fun HomeShell(
                 when (t) {
                     Tab.Home -> HomeTab(
                         accountName = accountName,
+                        avatar = avatar,
                         channel = channel,
                         files = files,
                         allFiles = everything,

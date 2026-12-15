@@ -37,6 +37,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,7 +94,15 @@ fun ImageViewer(
 ) {
     var zoom by remember { mutableFloatStateOf(1f) }
     var confirm by remember { mutableStateOf(false) }
+    var controls by remember { mutableStateOf(true) }
     val ready = state as? ViewerState.Ready
+    // The buttons fade away after a few seconds. A tap on the picture brings them back.
+    LaunchedEffect(controls, ready?.hex) {
+        if (controls && ready != null) {
+            kotlinx.coroutines.delay(3000)
+            controls = false
+        }
+    }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().background(Color(0xFF06101C))) {
             when (state) {
@@ -105,8 +119,22 @@ fun ImageViewer(
                     fontSize = 15.sp,
                     modifier = Modifier.align(Alignment.Center).padding(32.dp),
                 )
-                is ViewerState.Ready -> Zoomable(state.bitmap) { zoom = it }
+                is ViewerState.Ready -> Zoomable(
+                    state.bitmap,
+                    onTap = { controls = !controls },
+                    onSwipe = { dir ->
+                        val at = images.indexOfFirst { it.id == state.hex }
+                        if (at >= 0) images.getOrNull(at + dir)?.let { onOpen(it.id) }
+                    },
+                    onZoom = { zoom = it },
+                )
             }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = controls || ready == null,
+                enter = androidx.compose.animation.fadeIn(),
+                exit = androidx.compose.animation.fadeOut(),
+            ) {
+            Box(Modifier.fillMaxSize()) {
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(330.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xDB06101C)))))
             Box(Modifier.fillMaxWidth().height(170.dp).background(Brush.verticalGradient(listOf(Color(0xB806101C), Color.Transparent))))
             Row(
@@ -180,6 +208,8 @@ fun ImageViewer(
                     ViewerAction(IconKind.Trash, "Delete", Modifier.weight(1f)) { if (ready.hex.isNotEmpty()) confirm = true }
                 }
             }
+            }
+            }
         }
     }
     if (confirm && ready != null) {
@@ -207,24 +237,40 @@ private fun ViewerAction(icon: IconKind, label: String, modifier: Modifier, onCl
 }
 
 @Composable
-private fun Zoomable(bitmap: Bitmap, onZoom: (Float) -> Unit) {
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
+private fun Zoomable(bitmap: Bitmap, onTap: () -> Unit, onSwipe: (Int) -> Unit, onZoom: (Float) -> Unit) {
+    var scale by remember(bitmap) { mutableFloatStateOf(1f) }
+    var offset by remember(bitmap) { mutableStateOf(Offset.Zero) }
     Image(
         bitmap = bitmap.asImageBitmap(),
         contentDescription = null,
         contentScale = ContentScale.Fit,
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(Unit) {
-                detectTransformGestures { _, pan, zoom, _ ->
-                    scale = (scale * zoom).coerceIn(1f, 6f)
-                    offset = if (scale <= 1f) Offset.Zero else offset + pan
-                    onZoom(scale)
+            .pointerInput(bitmap) {
+                // Pinch and drag when zoomed in; one finger sliding sideways at normal size moves to the next or previous photo.
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var slide = 0f
+                    var multi = false
+                    do {
+                        val event = awaitPointerEvent()
+                        val zoomBy = event.calculateZoom()
+                        val pan = event.calculatePan()
+                        if (event.changes.size > 1) multi = true
+                        if (multi || scale > 1f) {
+                            scale = (scale * zoomBy).coerceIn(1f, 6f)
+                            offset = if (scale <= 1f) Offset.Zero else offset + pan
+                            onZoom(scale)
+                            event.changes.forEach { if (it.positionChanged()) it.consume() }
+                        } else {
+                            slide += pan.x
+                        }
+                    } while (event.changes.any { it.pressed })
+                    if (!multi && scale <= 1f && kotlin.math.abs(slide) > 140f) onSwipe(if (slide < 0) 1 else -1)
                 }
             }
-            .pointerInput(Unit) {
-                detectTapGestures(onDoubleTap = {
+            .pointerInput(bitmap) {
+                detectTapGestures(onTap = { onTap() }, onDoubleTap = {
                     scale = if (scale > 1f) 1f else 2.5f
                     offset = Offset.Zero
                     onZoom(scale)

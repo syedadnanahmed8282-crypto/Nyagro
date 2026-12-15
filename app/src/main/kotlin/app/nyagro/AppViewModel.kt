@@ -91,6 +91,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
+    private val _avatar = MutableStateFlow<android.graphics.Bitmap?>(null)
+    /** The person's own Telegram profile picture, kept in memory only. */
+    val avatar: StateFlow<android.graphics.Bitmap?> = _avatar.asStateFlow()
+
     private val _accountName = MutableStateFlow<String?>(null)
     val accountName: StateFlow<String?> = _accountName.asStateFlow()
 
@@ -196,11 +200,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         client.start()
     }
 
+    private fun loadAvatar(client: TdClient, me: TdApi.User) {
+        val file = me.profilePhoto?.small ?: return
+        viewModelScope.launch {
+            try {
+                val dl = TdApi.DownloadFile()
+                dl.fileId = file.id
+                dl.priority = 4
+                dl.offset = 0
+                dl.limit = 0
+                dl.synchronous = true
+                val got: TdApi.File = client.call(dl)
+                if (got.local.isDownloadingCompleted) {
+                    _avatar.value = withContext(Dispatchers.IO) { android.graphics.BitmapFactory.decodeFile(got.local.path) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // No picture is fine: the initials show instead.
+            }
+        }
+    }
+
     private suspend fun onTelegramReady(client: TdClient) {
         if (stage != Stage.Login) return
         if (_accountName.value == null) {
             _accountName.value = try {
                 val me: TdApi.User = client.call(TdApi.GetMe())
+                loadAvatar(client, me)
                 listOf(me.firstName, me.lastName).filter { it.isNotBlank() }.joinToString(" ")
             } catch (e: TdException) {
                 ""

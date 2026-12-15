@@ -71,6 +71,7 @@ class MainActivity : ComponentActivity() {
                 val channel by vm.channelState.collectAsState()
                 val uploads by vm.uploads.collectAsState()
                 val files by vm.files.collectAsState()
+                val avatar by vm.avatar.collectAsState()
                 androidx.compose.runtime.LaunchedEffect(vm.blockScreenshots, vm.stage) {
                     if (vm.blockScreenshots) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
                     else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
@@ -154,6 +155,7 @@ class MainActivity : ComponentActivity() {
                                     onDismissUpload = vm::dismissUpload,
                                     onRetryUpload = vm::retryUpload,
                                     onCancelUpload = vm::cancelUpload,
+                                    avatar = avatar,
                                     onPauseUpload = vm::togglePause,
                                     trashInfo = vm.trashInfo,
                                     onRestore = vm::restoreFile,

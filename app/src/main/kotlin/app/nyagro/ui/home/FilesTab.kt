@@ -584,6 +584,8 @@ fun FileRow(
                 file.id, true, "", loadThumb,
                 Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(style.bg),
             )
+        } else if (isPlainFile(file.mime)) {
+            FileBadge(file.name)
         } else {
             IconChip(style.icon, style.fg, style.bg, bg2 = style.bg2)
         }
@@ -605,9 +607,11 @@ fun FileRow(
     }
 }
 
+private fun isPlainFile(mime: String) = !(mime.startsWith("image/") || mime.startsWith("video/") || mime.startsWith("audio/"))
+
 /** The hidden folder. Locked until the phone's own screen lock says yes. */
 @Composable
-private fun VaultCard(open: Boolean, count: Int, onClick: () -> Unit) {
+internal fun VaultCard(open: Boolean, count: Int, onClick: () -> Unit) {
     val shape = RoundedCornerShape(22.dp)
     Row(
         Modifier
@@ -735,6 +739,8 @@ private fun FileTile(
         Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).background(style.bg)) {
             if (file.hasThumb) {
                 ThumbImage(file.id, true, "", loadThumb, Modifier.fillMaxSize())
+            } else if (isPlainFile(file.mime)) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { FileBadge(file.name, size = 56.dp, radius = 16.dp) }
             } else {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     NIcon(style.icon, style.fg, Modifier.size(34.dp))

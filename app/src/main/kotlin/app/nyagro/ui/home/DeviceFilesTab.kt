@@ -233,16 +233,11 @@ private fun EntryRow(e: Entry, storageReady: Boolean, canDelete: Boolean, onOpen
     ) {
         if (e.isDir) {
             IconChip(IconKind.Folder, NyagroColors.Sky600, Color(0xFFF3F9FF), size = 44.dp, iconSize = 22.dp, radius = 14.dp, bg2 = Color(0xFFCBE3FB))
-        } else {
-            val style = typeStyle(
-                when (kindOf(e.name)) {
-                    PhoneKind.Images -> "image/x"
-                    PhoneKind.Videos -> "video/x"
-                    PhoneKind.Audio -> "audio/x"
-                    else -> "application/octet-stream"
-                },
-            )
+        } else if (kindOf(e.name) == PhoneKind.Audio) {
+            val style = typeStyle("audio/x")
             IconChip(style.icon, style.fg, style.bg, size = 44.dp, iconSize = 22.dp, radius = 14.dp, bg2 = style.bg2)
+        } else {
+            DeviceThumb(e.path, e.name)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {

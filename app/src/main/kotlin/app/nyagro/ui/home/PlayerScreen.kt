@@ -20,6 +20,12 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -389,6 +395,7 @@ private fun VideoLayout(
                 .background(Color(0xFF06101C)),
         ) {
             playerSurface(live, Modifier.fillMaxSize())
+            AutoHideControls(live) {
             Box(Modifier.fillMaxWidth().height(120.dp).background(Brush.verticalGradient(listOf(Color(0xB306101C), Color.Transparent))))
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(140.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC06101C)))))
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -405,6 +412,7 @@ private fun VideoLayout(
                     Text(clock(live.position), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.weight(1f))
                     Text("-" + clock((live.duration - live.position).coerceAtLeast(0)), color = Color(0xBFFFFFFF), fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
+            }
             }
         }
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 24.dp)) {
@@ -466,6 +474,7 @@ internal fun VideoFull(name: String, live: Live, onExit: () -> Unit) {
     val frac = if (live.duration > 0) live.position.toFloat() / live.duration else 0f
     Box(Modifier.fillMaxSize().background(Color(0xFF06101C))) {
         playerSurface(live, Modifier.fillMaxSize())
+        AutoHideControls(live) {
         Box(Modifier.fillMaxWidth().height(110.dp).background(Brush.verticalGradient(listOf(Color(0xB806101C), Color.Transparent))))
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xD106101C)))))
         Row(Modifier.fillMaxWidth().padding(horizontal = 44.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -489,6 +498,37 @@ internal fun VideoFull(name: String, live: Live, onExit: () -> Unit) {
                     GlassChip(IconKind.Fullscreen, "Exit", onExit)
                 }
             }
+        }
+        }
+    }
+}
+
+/**
+ * Everything drawn over the video. While the video plays it fades away after a few seconds; a tap on the
+ * picture brings it back, and any touch on a button keeps it a little longer. It stays while paused.
+ */
+@Composable
+internal fun AutoHideControls(live: Live, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
+    var shown by remember { mutableStateOf(true) }
+    var touches by remember { mutableIntStateOf(0) }
+    LaunchedEffect(shown, live.playing, touches) {
+        if (shown && live.playing) {
+            delay(3000)
+            shown = false
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { shown = !shown }) })
+        AnimatedVisibility(visible = shown || !live.playing, enter = fadeIn(), exit = fadeOut()) {
+            Box(
+                Modifier.fillMaxSize().pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        touches++
+                    }
+                },
+                content = content,
+            )
         }
     }
 }
