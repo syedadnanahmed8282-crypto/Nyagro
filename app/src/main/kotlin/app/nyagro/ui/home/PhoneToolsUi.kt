@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -80,7 +81,7 @@ private object ScanCache {
     var at: Long = 0L
 }
 
-private class ScanState {
+private class ScanState(private val appContext: android.content.Context) {
     var result by mutableStateOf<ScanResult?>(ScanCache.result)
     var running by mutableStateOf(false)
     var count by mutableStateOf(0)
@@ -90,7 +91,7 @@ private class ScanState {
         running = true
         count = 0
         try {
-            val r = PhoneScanner.scan { c -> count = c }
+            val r = PhoneScanner.scan(appContext) { c -> count = c }
             ScanCache.result = r
             ScanCache.at = System.currentTimeMillis()
             result = r
@@ -109,7 +110,8 @@ private class ScanState {
 
 @Composable
 private fun rememberScan(): ScanState {
-    val st = remember { ScanState() }
+    val ctx = LocalContext.current.applicationContext
+    val st = remember { ScanState(ctx) }
     LaunchedEffect(Unit) {
         if (st.result == null || System.currentTimeMillis() - ScanCache.at > 120_000L) st.load()
     }
@@ -123,13 +125,18 @@ private fun mimeFor(kind: PhoneKind): String = when (kind) {
     else -> "application/octet-stream"
 }
 
-private fun place(f: PhoneFile): String =
-    f.parent.removePrefix(PhoneAccess.root.path).trimStart('/').ifEmpty { "Internal storage" }
+private fun place(f: PhoneFile): String {
+    val internal = PhoneAccess.root.path
+    return when {
+        f.path.startsWith("$internal/") -> f.parent.removePrefix(internal).trimStart('/').ifEmpty { "Internal storage" }
+        f.path.startsWith("/storage/") -> {
+            val rest = f.parent.removePrefix("/storage/").substringAfter('/', "")
+            if (rest.isEmpty()) "SD card" else "SD card/$rest"
+        }
+        else -> f.parent.trimStart('/').ifEmpty { "Internal storage" }
+    }
+}
 
-/**
- * The phone tools: "Analyzer", "Large", "Duplicates", "Bin" and "Hidden".
- * They read file names, sizes and dates on this phone only. Nothing is uploaded or logged.
- */
 /** Clears the remembered scan, so the next tool that opens looks through the phone again. */
 fun invalidatePhoneScan() {
     ScanCache.result = null
@@ -146,19 +153,22 @@ fun StorageAccessGate(header: @Composable () -> Unit, content: @Composable () ->
     var granted by remember { mutableStateOf(PhoneAccess.granted(context)) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { granted = PhoneAccess.granted(context) }
     val storageAsk = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted = PhoneAccess.granted(context) }
+    val media = PhoneAccess.mediaOnly()
     when {
-        !PhoneAccess.supported() -> {
-            header()
-            Spacer(Modifier.height(16.dp))
-            Text(
-                "Android 10 only lets apps like this one see media files, so this is not available on it. It works on Android 9 and older, and on Android 11 and newer.",
-                color = NyagroColors.Muted, fontSize = 14.sp, lineHeight = 21.sp,
-            )
-        }
         !granted -> {
             header()
             Spacer(Modifier.height(16.dp))
-            GateCard(allFiles = PhoneAccess.needsAllFilesAccess()) {
+            GateCard(
+                title = if (media) "Allow access to photos, videos and music" else if (PhoneAccess.needsAllFilesAccess()) "Allow access to all files" else "Allow access to your files",
+                body = if (media) {
+                    "Android 10 lets Nyagro see photos, videos and music only. It reads their names, sizes and dates to find large files and duplicates. " +
+                        "Nothing is uploaded. Deleting is not possible on Android 10."
+                } else {
+                    "To find large files, duplicates and hidden files, Nyagro reads the names, sizes and dates of files on this phone, including an SD card. " +
+                        "Nothing is uploaded unless you choose it. Anything you delete here goes to the Recycle bin first, and stays there for 30 days."
+                },
+                button = if (PhoneAccess.needsAllFilesAccess()) "Open settings to allow" else "Allow",
+            ) {
                 if (PhoneAccess.needsAllFilesAccess()) {
                     val pkg = Uri.parse("package:" + context.packageName)
                     try {
@@ -167,7 +177,10 @@ fun StorageAccessGate(header: @Composable () -> Unit, content: @Composable () ->
                         launcher.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
                     }
                 } else {
-                    storageAsk.launch(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE, android.Manifest.permission.WRITE_EXTERNAL_STORAGE))
+                    storageAsk.launch(
+                        if (media) arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+                        else arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE, android.Manifest.permission.WRITE_EXTERNAL_STORAGE),
+                    )
                 }
             }
         }
@@ -193,7 +206,14 @@ fun PhoneTool(tool: String, onBack: () -> Unit) {
     }
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp)) {
         StorageAccessGate(header = { Header(title, "", back) }) {
-            when (screen) {
+            if (PhoneAccess.mediaOnly() && (screen == "Bin" || screen == "Hidden")) {
+                Header(title, "", back)
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    "This is not available on Android 10, which hides files other than photos, videos and music from apps like this one.",
+                    color = NyagroColors.Muted, fontSize = 14.sp, lineHeight = 21.sp,
+                )
+            } else when (screen) {
                 "Analyzer" -> AnalyzerScreen(back) { screen = it }
                 "Large" -> LargeScreen(back)
                 "Duplicates" -> DuplicatesScreen(back)
@@ -217,19 +237,15 @@ private fun Header(title: String, sub: String, onBack: () -> Unit, actions: @Com
 }
 
 @Composable
-private fun GateCard(allFiles: Boolean, onAllow: () -> Unit) {
+private fun GateCard(title: String, body: String, button: String, onAllow: () -> Unit) {
     Column(Modifier.fillMaxWidth().raised(RoundedCornerShape(26.dp), 14.dp).padding(22.dp)) {
         NIcon(IconKind.Shield, NyagroColors.Sky600, Modifier.size(34.dp))
         Spacer(Modifier.height(12.dp))
-        Text(if (allFiles) "Allow access to all files" else "Allow access to your files", color = NyagroColors.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+        Text(title, color = NyagroColors.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
         Spacer(Modifier.height(6.dp))
-        Text(
-            "To find large files, duplicates and hidden files, Nyagro reads the names, sizes and dates of files on this phone. " +
-                "Nothing is uploaded unless you choose it. Anything you delete here goes to the Recycle bin first, and stays there for 30 days.",
-            color = NyagroColors.Muted, fontSize = 14.sp, lineHeight = 21.sp,
-        )
+        Text(body, color = NyagroColors.Muted, fontSize = 14.sp, lineHeight = 21.sp)
         Spacer(Modifier.height(16.dp))
-        GradientButton(if (allFiles) "Open settings to allow" else "Allow", onClick = onAllow, modifier = Modifier.fillMaxWidth())
+        GradientButton(button, onClick = onAllow, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -328,14 +344,17 @@ private fun AnalyzerScreen(onBack: () -> Unit, open: (String) -> Unit) {
                 TypeRow("Images", sums[PhoneKind.Images] ?: 0L, total, Color(0xFF1573CF))
                 TypeRow("Videos", sums[PhoneKind.Videos] ?: 0L, total, Color(0xFF4AA8F0))
                 TypeRow("Audio", sums[PhoneKind.Audio] ?: 0L, total, Color(0xFFF08A3E))
-                TypeRow("Docs", sums[PhoneKind.Docs] ?: 0L, total, Color(0xFF2E90E8))
-                TypeRow("Apps (APK files)", sums[PhoneKind.Apps] ?: 0L, total, Color(0xFF8E7CE8))
-                TypeRow("Archives", sums[PhoneKind.Archives] ?: 0L, total, Color(0xFFE0A82E))
-                TypeRow("Other", sums[PhoneKind.Other] ?: 0L, total, Color(0xFF7C8DA1))
-                TypeRow("Hidden", hiddenSize, total, Color(0xFF5B6B7E))
+                if (!PhoneAccess.mediaOnly()) {
+                    TypeRow("Docs", sums[PhoneKind.Docs] ?: 0L, total, Color(0xFF2E90E8))
+                    TypeRow("Apps (APK files)", sums[PhoneKind.Apps] ?: 0L, total, Color(0xFF8E7CE8))
+                    TypeRow("Archives", sums[PhoneKind.Archives] ?: 0L, total, Color(0xFFE0A82E))
+                    TypeRow("Other", sums[PhoneKind.Other] ?: 0L, total, Color(0xFF7C8DA1))
+                    TypeRow("Hidden", hiddenSize, total, Color(0xFF5B6B7E))
+                }
             }
             Text(
-                "Installed apps and their private data are not counted, so the types add up to less than the space used.",
+                if (PhoneAccess.mediaOnly()) "On Android 10 only photos, videos and music can be counted. Everything else is out of reach for apps like this one."
+                else "Installed apps and their private data are not counted, so the types add up to less than the space used.",
                 color = NyagroColors.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, top = 8.dp),
             )
         }
@@ -344,8 +363,10 @@ private fun AnalyzerScreen(onBack: () -> Unit, open: (String) -> Unit) {
         Column(Modifier.fillMaxWidth().raised(RoundedCornerShape(22.dp), 12.dp).clip(RoundedCornerShape(22.dp))) {
             NavRow(IconKind.File, "Large files", "Files over 50 MB, biggest first") { open("Large") }
             NavRow(IconKind.Compress, "Duplicates", "Identical copies taking extra space") { open("Duplicates") }
-            NavRow(IconKind.Trash, "Recycle bin", "Restore or permanently delete") { open("Bin") }
-            NavRow(IconKind.Lock, "Hidden files", "Files and folders starting with a dot") { open("Hidden") }
+            if (!PhoneAccess.mediaOnly()) {
+                NavRow(IconKind.Trash, "Recycle bin", "Restore or permanently delete") { open("Bin") }
+                NavRow(IconKind.Lock, "Hidden files", "Files and folders starting with a dot") { open("Hidden") }
+            }
         }
         Spacer(Modifier.height(16.dp))
     }
@@ -395,6 +416,7 @@ private fun NavRow(icon: IconKind, title: String, sub: String, onClick: () -> Un
 
 @Composable
 private fun LargeScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
     val st = rememberScan()
     val scope = rememberCoroutineScope()
     var confirm by remember { mutableStateOf<PhoneFile?>(null) }
@@ -411,7 +433,7 @@ private fun LargeScreen(onBack: () -> Unit) {
         big.isEmpty() -> Text("No files over 50 MB.", color = NyagroColors.Muted, fontSize = 14.sp)
         else -> LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(big, key = { it.path }) { f ->
-                PhoneRow(f, "${ByteFormat.size(f.size)} · ${place(f)}") { TrashButton { confirm = f } }
+                PhoneRow(f, "${ByteFormat.size(f.size)} · ${place(f)}") { if (!PhoneAccess.mediaOnly()) TrashButton { confirm = f } }
             }
             item { Spacer(Modifier.height(16.dp)) }
         }
@@ -420,7 +442,7 @@ private fun LargeScreen(onBack: () -> Unit) {
         ConfirmTrash("Move to Recycle bin?", "${f.name}\n\n${when30()}", onYes = {
             confirm = null
             scope.launch {
-                val ok = withContext(Dispatchers.IO) { RecycleBin.trash(f.path) }
+                val ok = withContext(Dispatchers.IO) { RecycleBin.trash(context, f.path) }
                 failed = !ok
                 if (ok) st.remove(setOf(f.path))
             }
@@ -432,6 +454,7 @@ private fun LargeScreen(onBack: () -> Unit) {
 
 @Composable
 private fun DuplicatesScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
     val st = rememberScan()
     val scope = rememberCoroutineScope()
     var groups by remember { mutableStateOf<List<List<PhoneFile>>?>(null) }
@@ -445,7 +468,7 @@ private fun DuplicatesScreen(onBack: () -> Unit) {
         if (files != null) {
             groups = null
             progress = 0 to 0
-            groups = PhoneScanner.findDuplicates(files) { d, t -> progress = d to t }
+            groups = PhoneScanner.findDuplicates(context, files) { d, t -> progress = d to t }
         }
     }
     fun dropFromGroups(paths: Set<String>) {
@@ -473,7 +496,7 @@ private fun DuplicatesScreen(onBack: () -> Unit) {
                 Column(Modifier.fillMaxWidth().raised(RoundedCornerShape(22.dp), 10.dp).padding(horizontal = 14.dp, vertical = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("${set.size} copies · ${ByteFormat.size(set[0].size)} each", color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                        Text(
+                        if (!PhoneAccess.mediaOnly()) Text(
                             "Keep one", color = NyagroColors.Sky600, fontWeight = FontWeight.Bold, fontSize = 12.sp,
                             modifier = Modifier.clip(RoundedCornerShape(50)).background(NyagroColors.Sky100).clickable { confirmKeep = set }.padding(horizontal = 12.dp, vertical = 7.dp),
                         )
@@ -484,7 +507,7 @@ private fun DuplicatesScreen(onBack: () -> Unit) {
                                 Text(f.name, color = NyagroColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)
                                 Text((if (i == 0) "Oldest · " else "") + place(f), color = NyagroColors.Muted, fontSize = 12.sp, maxLines = 1)
                             }
-                            TrashButton { confirmOne = f }
+                            if (!PhoneAccess.mediaOnly()) TrashButton { confirmOne = f }
                         }
                     }
                 }
@@ -496,7 +519,7 @@ private fun DuplicatesScreen(onBack: () -> Unit) {
         ConfirmTrash("Move to Recycle bin?", "${f.name}\n\n${when30()}", onYes = {
             confirmOne = null
             scope.launch {
-                val ok = withContext(Dispatchers.IO) { RecycleBin.trash(f.path) }
+                val ok = withContext(Dispatchers.IO) { RecycleBin.trash(context, f.path) }
                 failed = !ok
                 if (ok) dropFromGroups(setOf(f.path))
             }
@@ -509,7 +532,7 @@ private fun DuplicatesScreen(onBack: () -> Unit) {
             onYes = {
                 confirmKeep = null
                 scope.launch {
-                    val moved = withContext(Dispatchers.IO) { set.drop(1).filter { RecycleBin.trash(it.path) }.map { it.path }.toSet() }
+                    val moved = withContext(Dispatchers.IO) { set.drop(1).filter { RecycleBin.trash(context, it.path) }.map { it.path }.toSet() }
                     failed = moved.size != set.size - 1
                     dropFromGroups(moved)
                 }
@@ -523,12 +546,13 @@ private fun DuplicatesScreen(onBack: () -> Unit) {
 
 @Composable
 private fun BinScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var items by remember { mutableStateOf<List<BinItem>?>(null) }
     var confirmEmpty by remember { mutableStateOf(false) }
     var confirmForever by remember { mutableStateOf<BinItem?>(null) }
     var failed by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { items = withContext(Dispatchers.IO) { RecycleBin.list() } }
+    LaunchedEffect(Unit) { items = withContext(Dispatchers.IO) { RecycleBin.list(context) } }
     val list = items
     Header(
         "Recycle bin",
@@ -574,7 +598,7 @@ private fun BinScreen(onBack: () -> Unit) {
                 TextButton(onClick = {
                     confirmEmpty = false
                     scope.launch {
-                        withContext(Dispatchers.IO) { RecycleBin.emptyAll() }
+                        withContext(Dispatchers.IO) { RecycleBin.emptyAll(context) }
                         items = emptyList()
                     }
                 }) { Text("Delete for good", color = NyagroColors.Danger) }
@@ -605,6 +629,7 @@ private fun BinScreen(onBack: () -> Unit) {
 
 @Composable
 private fun HiddenScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
     val st = rememberScan()
     val scope = rememberCoroutineScope()
     var confirm by remember { mutableStateOf<PhoneFile?>(null) }
@@ -633,10 +658,75 @@ private fun HiddenScreen(onBack: () -> Unit) {
         ConfirmTrash("Move to Recycle bin?", "${f.name}\n\n${when30()}", onYes = {
             confirm = null
             scope.launch {
-                val ok = withContext(Dispatchers.IO) { RecycleBin.trash(f.path) }
+                val ok = withContext(Dispatchers.IO) { RecycleBin.trash(context, f.path) }
                 failed = !ok
                 if (ok) st.remove(setOf(f.path))
             }
         }, onNo = { confirm = null })
+    }
+}
+
+// ------------------------------------------------------------------ Home: "On this device"
+
+private fun count(n: Int): String = if (n >= 10_000) "${n / 1000}k" else if (n >= 1000) "%.1fk".format(n / 1000.0) else "$n"
+
+/**
+ * The "On this device" part of Home: how many images, videos and so on are on the phone, and how full the phone is.
+ * The file counts appear once access is allowed and the phone has been looked through (done in the background, once a while).
+ */
+@Composable
+fun PhoneStorageSection(onOpen: () -> Unit) {
+    val context = LocalContext.current
+    val st = remember { ScanState(context.applicationContext) }
+    val granted = remember { PhoneAccess.granted(context) }
+    LaunchedEffect(granted) {
+        if (granted && (st.result == null || System.currentTimeMillis() - ScanCache.at > 600_000L)) {
+            try {
+                st.load()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The tools screens show the problem; Home just stays without counts.
+            }
+        }
+    }
+    val stat = remember(st.scanId) { StatFs(PhoneAccess.root.path) }
+    val total = stat.blockCountLong * stat.blockSizeLong
+    val free = stat.availableBlocksLong * stat.blockSizeLong
+    val used = (total - free).coerceAtLeast(0L)
+    val pct = if (total > 0) (used * 100 / total).toInt() else 0
+    val r = st.result
+    Label("On this device")
+    if (r != null) {
+        val kinds = if (PhoneAccess.mediaOnly()) listOf(PhoneKind.Images, PhoneKind.Videos, PhoneKind.Audio)
+        else listOf(PhoneKind.Images, PhoneKind.Videos, PhoneKind.Audio, PhoneKind.Docs, PhoneKind.Apps, PhoneKind.Archives)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            kinds.forEach { k ->
+                val n = r.files.count { it.kind == k }
+                Row(
+                    Modifier.height(40.dp).raised(RoundedCornerShape(20.dp), 8.dp).clip(RoundedCornerShape(20.dp)).clickable { onOpen() }.padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(k.name, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Spacer(Modifier.width(6.dp))
+                    Text(count(n), color = NyagroColors.Sky600, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+    } else if (granted) {
+        Text("Looking through your phone…", color = NyagroColors.Muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
+    }
+    Column(Modifier.fillMaxWidth().raised(RoundedCornerShape(22.dp), 12.dp).clip(RoundedCornerShape(22.dp)).clickable { onOpen() }.padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Phone storage", color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            Text("${ByteFormat.size(used)} of ${ByteFormat.size(total)}", color = NyagroColors.Muted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        }
+        Spacer(Modifier.height(10.dp))
+        Bar(pct / 100f, if (pct >= 90) listOf(Color(0xFFF27A72), Color(0xFFD6453D)) else listOf(Color(0xFF4AA8F0), NyagroColors.Sky600))
+        if (!granted) {
+            Spacer(Modifier.height(8.dp))
+            Text("Tap to see what fills it. This asks for access to your files.", color = NyagroColors.Muted, fontSize = 12.sp)
+        }
     }
 }

@@ -108,6 +108,7 @@ fun HomeTab(
     onOpenMusic: () -> Unit,
     onOpenStarred: () -> Unit,
     onSeeAll: () -> Unit,
+    onOpenPhoneStorage: () -> Unit,
     onOpenFile: (FileItem) -> Unit,
 ) {
     val visible = remember(files) { files.filter { it.mime != NOTE_MIME } }
@@ -256,6 +257,9 @@ fun HomeTab(
             LibraryDivider()
             LibraryRow(IconKind.Star, "Starred", if (starredCount == 1) "1 file" else "$starredCount files", onOpenStarred)
         }
+
+        Spacer(Modifier.height(18.dp))
+        PhoneStorageSection(onOpenPhoneStorage)
 
         Row(Modifier.fillMaxWidth().padding(top = 18.dp).height(22.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Recent", color = NyagroColors.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, letterSpacing = (-0.3).sp, modifier = Modifier.weight(1f))

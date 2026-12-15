@@ -183,6 +183,7 @@ fun HomeShell(
                         onOpenMusic = { tool = "Music" },
                         onOpenStarred = { openCloud("", true) },
                         onSeeAll = { openCloud("", false) },
+                        onOpenPhoneStorage = { tool = "Analyzer" },
                         onOpenFile = openFile,
                     )
                     Tab.Files -> DeviceFilesTab(storageReady = ready, onPick = onPick)

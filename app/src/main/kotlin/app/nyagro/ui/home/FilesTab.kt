@@ -35,6 +35,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Dialog
@@ -157,6 +159,8 @@ fun FilesTab(
     var details by remember { mutableStateOf<FileItem?>(null) }
     var sheet by remember { mutableStateOf<FileItem?>(null) }
     var fabMenu by remember { mutableStateOf(false) }
+    var moreMenu by remember { mutableStateOf(false) }
+    var grid by rememberSaveable { mutableStateOf(false) }
     var wantVault by remember { mutableStateOf(false) }
     LaunchedEffect(vaultOpen) {
         if (vaultOpen && wantVault) { path = VAULT_FOLDER; wantVault = false }
@@ -212,7 +216,6 @@ fun FilesTab(
     ) {
         ScreenTitle("Cloud") {
             RoundIconButton(IconKind.Search, "Search", { searchOpen = !searchOpen; if (!searchOpen) query = "" })
-            RoundIconButton(IconKind.Image, "Photos and videos", onOpenGallery)
             Box {
                 RoundIconButton(IconKind.Sort, "Sort", { sortMenu = true })
                 DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
@@ -222,6 +225,15 @@ fun FilesTab(
                             onClick = { sort = s; sortMenu = false },
                         )
                     }
+                }
+            }
+            RoundIconButton(if (grid) IconKind.Rows else IconKind.Grid, if (grid) "Show as list" else "Show as grid", { grid = !grid })
+            Box {
+                RoundIconButton(IconKind.More, "More", { moreMenu = true })
+                DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
+                    DropdownMenuItem(text = { Text("New folder") }, onClick = { moreMenu = false; newFolder = true })
+                    DropdownMenuItem(text = { Text("Photos & videos") }, onClick = { moreMenu = false; onOpenGallery() })
+                    DropdownMenuItem(text = { Text("Transfers") }, onClick = { moreMenu = false; onOpenTransfers() })
                 }
             }
         }
@@ -309,8 +321,18 @@ fun FilesTab(
         }
         SectionLabel(if (searching) "Results" else "Files")
         when {
-            visibleFiles.isEmpty() && childFolders.isEmpty() -> Text("Nothing here yet. Tap Upload to add your first file.", style = MaterialTheme.typography.bodyMedium, color = NyagroColors.Muted)
+            visibleFiles.isEmpty() && childFolders.isEmpty() -> Text("Nothing here yet. Tap + to add your first file.", style = MaterialTheme.typography.bodyMedium, color = NyagroColors.Muted)
             shown.isEmpty() -> Text(if (searching) "No files match." else "No files in this folder.", style = MaterialTheme.typography.bodyMedium, color = NyagroColors.Muted)
+            grid -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                shown.chunked(3).forEach { rowFiles ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        rowFiles.forEach { f ->
+                            FileTile(f, loadThumb, f.id in starred, Modifier.weight(1f), onOpen = { details = f }, onMenu = { sheet = f })
+                        }
+                        repeat(3 - rowFiles.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
             else -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 shown.forEach { f ->
                     FileRow(
@@ -692,5 +714,39 @@ private fun SheetRow(icon: IconKind, label: String, danger: Boolean, onClick: ()
         ) { NIcon(icon, tint, Modifier.size(19.dp)) }
         Spacer(Modifier.width(14.dp))
         Text(label, color = if (danger) NyagroColors.Danger else NyagroColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+    }
+}
+
+/** One stored file in grid view: a square preview or type icon, with its name below and a small menu button. */
+@Composable
+private fun FileTile(
+    file: FileItem,
+    loadThumb: suspend (String) -> Bitmap?,
+    starred: Boolean,
+    modifier: Modifier,
+    onOpen: () -> Unit,
+    onMenu: () -> Unit,
+) {
+    val style = typeStyle(file.mime)
+    val shape = RoundedCornerShape(18.dp)
+    Column(modifier.clip(shape).clickable { onOpen() }) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).background(style.bg)) {
+            if (file.hasThumb) {
+                ThumbImage(file.id, true, "", loadThumb, Modifier.fillMaxSize())
+            } else {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    NIcon(style.icon, style.fg, Modifier.size(34.dp))
+                }
+            }
+            if (starred) {
+                Box(Modifier.align(Alignment.TopStart).padding(6.dp)) { NIcon(IconKind.StarFill, Color(0xFFE0A82E), Modifier.size(16.dp)) }
+            }
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(4.dp).size(32.dp).clip(RoundedCornerShape(16.dp)).background(Color(0x99FFFFFF)).clickable(onClickLabel = "More") { onMenu() },
+                contentAlignment = Alignment.Center,
+            ) { NIcon(IconKind.More, NyagroColors.Ink, Modifier.size(18.dp)) }
+        }
+        Text(file.name, color = NyagroColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 6.dp, start = 2.dp))
+        Text(ByteFormat.size(file.size), color = NyagroColors.Muted, fontSize = 11.sp, modifier = Modifier.padding(start = 2.dp, bottom = 2.dp))
     }
 }

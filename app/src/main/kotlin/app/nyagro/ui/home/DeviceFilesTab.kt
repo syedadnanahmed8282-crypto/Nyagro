@@ -73,9 +73,33 @@ private enum class DeviceSort(val label: String) { Modified("Modified"), Name("N
 @Composable
 fun DeviceFilesTab(storageReady: Boolean, onPick: (Uri, String) -> Unit) {
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp)) {
-        StorageAccessGate(header = { ScreenTitle("Files") }) {
-            Browser(storageReady, onPick)
+        if (PhoneAccess.mediaOnly()) {
+            MediaOnlyFiles(storageReady, onPick)
+        } else {
+            StorageAccessGate(header = { ScreenTitle("Files") }) {
+                Browser(storageReady, onPick)
+            }
         }
+    }
+}
+
+/** Android 10 hides other apps' folders, so there is nothing to browse. The system file picker still works. */
+@Composable
+private fun MediaOnlyFiles(storageReady: Boolean, onPick: (Uri, String) -> Unit) {
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) onPick(uri, "")
+    }
+    ScreenTitle("Files")
+    Spacer(Modifier.height(16.dp))
+    Column(Modifier.fillMaxWidth().raised(RoundedCornerShape(26.dp), 14.dp).padding(24.dp)) {
+        Text("Folders are hidden on Android 10", color = NyagroColors.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Android 10 does not let apps like this one browse your folders. Pick a file with the system file picker and Nyagro will encrypt it and store it in your cloud. In Tools you can still find large files and duplicates among photos, videos and music.",
+            color = NyagroColors.Muted, fontSize = 14.sp, lineHeight = 21.sp,
+        )
+        Spacer(Modifier.height(16.dp))
+        app.nyagro.ui.components.GradientButton("Pick a file to upload", onClick = { picker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth(), icon = IconKind.Upload, enabled = storageReady)
     }
 }
 
@@ -88,7 +112,7 @@ private fun Browser(storageReady: Boolean, onPick: (Uri, String) -> Unit) {
     }
     var rootPath by remember { mutableStateOf(roots[0].second) }
     var path by remember { mutableStateOf(roots[0].second) }
-    val canDelete = rootPath == PhoneAccess.root.path
+    val canDelete = rootPath == PhoneAccess.root.path || android.os.Build.VERSION.SDK_INT >= 30
     var sort by remember { mutableStateOf(DeviceSort.Modified) }
     var sortMenu by remember { mutableStateOf(false) }
     var reload by remember { mutableStateOf(0) }
@@ -188,7 +212,7 @@ private fun Browser(storageReady: Boolean, onPick: (Uri, String) -> Unit) {
                 TextButton(onClick = {
                     confirm = null
                     scope.launch {
-                        val ok = withContext(Dispatchers.IO) { RecycleBin.trash(e.path) }
+                        val ok = withContext(Dispatchers.IO) { RecycleBin.trash(context, e.path) }
                         notice = if (ok) null else "Could not move that item."
                         if (ok) { invalidatePhoneScan(); reload += 1 }
                     }

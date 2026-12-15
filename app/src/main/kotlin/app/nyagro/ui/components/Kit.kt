@@ -43,7 +43,7 @@ import app.nyagro.ui.theme.NyagroColors
 enum class IconKind {
     Home, Folder, FolderPlus, Image, Transfer, Settings, Upload, Download, File, Play, Music, Note,
     Lock, Key, Shield, Search, Compress, More, Check, Back, Chevron, Sort, Trash, Close, CloudUp, Arrow,
-    CircleCheck, CircleX, CircleClock, CircleDown, Phone, Wifi, Bolt, PlayTri, Pause, Star, StarFill, Shuffle, Repeat, Timer, List, Captions, Fullscreen, Pip, Replay, Forward,
+    CircleCheck, CircleX, CircleClock, CircleDown, Phone, Wifi, Bolt, PlayTri, Pause, Star, StarFill, Shuffle, Repeat, Timer, List, Captions, Fullscreen, Pip, Replay, Forward, Grid, Rows,
 }
 
 /** Line icons drawn with shapes, so no icon library is needed. The grid is 24 by 24. */
@@ -160,6 +160,13 @@ fun NIcon(kind: IconKind, tint: Color, modifier: Modifier = Modifier.size(24.dp)
             IconKind.List -> {
                 line(4f, 7f, 16f, 7f); line(4f, 12f, 16f, 12f); line(4f, 17f, 11f, 17f)
                 poly(17f, 14.5f, 17f, 19.5f, 21f, 17f, close = true)
+            }
+            IconKind.Grid -> {
+                box(4f, 4f, 6.5f, 6.5f, 1.8f); box(13.5f, 4f, 6.5f, 6.5f, 1.8f)
+                box(4f, 13.5f, 6.5f, 6.5f, 1.8f); box(13.5f, 13.5f, 6.5f, 6.5f, 1.8f)
+            }
+            IconKind.Rows -> {
+                line(4f, 7f, 20f, 7f); line(4f, 12f, 20f, 12f); line(4f, 17f, 20f, 17f)
             }
             IconKind.Captions -> {
                 box(3f, 5.5f, 18f, 13f, 3.5f)
