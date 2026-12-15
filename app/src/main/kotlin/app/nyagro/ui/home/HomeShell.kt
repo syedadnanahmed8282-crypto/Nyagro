@@ -96,6 +96,7 @@ fun HomeShell(
     onPick: (Uri, String) -> Unit,
     onDismissUpload: (String) -> Unit,
     onRetryUpload: (String) -> Unit,
+    onCancelUpload: (String) -> Unit = {},
     onSave: (String, Uri) -> Unit,
     onDelete: (String) -> Unit,
     onOpenImage: (String) -> Unit,
@@ -260,7 +261,7 @@ fun HomeShell(
                     onDownload = { pendingDownload = it; treePicker.launch(null) },
                     onLock = { if (vaultAvailable) onMoveToVault(it) else noLock = true },
                 )
-                "transfers" -> TransfersTab(uploads, onDismissUpload, onRetryUpload)
+                "transfers" -> TransfersTab(uploads, onDismissUpload, onRetryUpload, onCancelUpload)
             }
         }
     }

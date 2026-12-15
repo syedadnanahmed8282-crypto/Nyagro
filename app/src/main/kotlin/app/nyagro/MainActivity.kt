@@ -147,6 +147,7 @@ class MainActivity : ComponentActivity() {
                                     onPick = vm::upload,
                                     onDismissUpload = vm::dismissUpload,
                                     onRetryUpload = vm::retryUpload,
+                                    onCancelUpload = vm::cancelUpload,
                                     onSave = vm::saveFile,
                                     onDelete = vm::deleteFile,
                                     onOpenImage = vm::openImage,

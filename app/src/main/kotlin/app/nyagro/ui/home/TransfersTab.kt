@@ -48,7 +48,7 @@ private fun UploadItem.active() = status == UploadStatus.Queued || status == Upl
 
 /** Uploads and downloads: one big card for what is moving now, then a row per file. */
 @Composable
-fun TransfersTab(uploads: List<UploadItem>, onDismiss: (String) -> Unit, onRetry: (String) -> Unit) {
+fun TransfersTab(uploads: List<UploadItem>, onDismiss: (String) -> Unit, onRetry: (String) -> Unit, onCancel: (String) -> Unit = {}) {
     var dir by remember { mutableStateOf(Dir.Up) }
     var show by remember { mutableStateOf(Show.All) }
     val inDir = uploads.filter { (it.download) == (dir == Dir.Down) }
@@ -107,18 +107,18 @@ fun TransfersTab(uploads: List<UploadItem>, onDismiss: (String) -> Unit, onRetry
             )
         }
         if (hero != null) {
-            HeroCard(hero)
+            HeroCard(hero, onCancel)
             Spacer(Modifier.height(12.dp))
         }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            rest.forEach { TransferRow(it, onDismiss, onRetry) }
+            rest.forEach { TransferRow(it, onDismiss, onRetry, onCancel) }
         }
         Spacer(Modifier.height(16.dp))
     }
 }
 
 @Composable
-private fun HeroCard(u: UploadItem) {
+private fun HeroCard(u: UploadItem, onCancel: (String) -> Unit) {
     val pct = if (u.totalBytes > 0) (u.doneBytes * 100 / u.totalBytes).toInt().coerceIn(0, 100) else 0
     val shape = RoundedCornerShape(24.dp)
     Column(
@@ -163,11 +163,18 @@ private fun HeroCard(u: UploadItem) {
             if (u.status == UploadStatus.Encrypting) "Encrypting on this phone" else if (u.download) "Downloading and decrypting" else "Sending encrypted pieces to Telegram",
             color = NyagroColors.Muted, fontSize = 12.sp,
         )
+        if (!u.download) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "Cancel", color = Color(0xFFB42318), fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFFFDECEA)).clickable { onCancel(u.id) }.padding(horizontal = 14.dp, vertical = 8.dp),
+            )
+        }
     }
 }
 
 @Composable
-private fun TransferRow(u: UploadItem, onDismiss: (String) -> Unit, onRetry: (String) -> Unit) {
+private fun TransferRow(u: UploadItem, onDismiss: (String) -> Unit, onRetry: (String) -> Unit, onCancel: (String) -> Unit) {
     data class Look(val icon: IconKind, val fg: Color, val bg: Color, val textColor: Color, val text: String)
     val look = when (u.status) {
         UploadStatus.Failed -> Look(IconKind.CircleX, Color(0xFFB42318), Color(0xFFFDECEA), Color(0xFFB42318), u.note ?: "Failed")
@@ -194,6 +201,11 @@ private fun TransferRow(u: UploadItem, onDismiss: (String) -> Unit, onRetry: (St
                 modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(NyagroColors.Sky600).clickable { onRetry(u.id) }.padding(horizontal = 14.dp, vertical = 8.dp),
             )
             Spacer(Modifier.width(6.dp))
+        }
+        if (u.active() && !u.download) {
+            Box(Modifier.size(32.dp).clip(RoundedCornerShape(16.dp)).clickable { onCancel(u.id) }, contentAlignment = Alignment.Center) {
+                NIcon(IconKind.Close, Color(0xFFB42318), Modifier.size(16.dp))
+            }
         }
         if (u.status == UploadStatus.Failed || u.status == UploadStatus.Done) {
             Box(Modifier.size(32.dp).clip(RoundedCornerShape(16.dp)).clickable { onDismiss(u.id) }, contentAlignment = Alignment.Center) {

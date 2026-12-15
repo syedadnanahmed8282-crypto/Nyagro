@@ -554,6 +554,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private val sources = HashMap<String, Pair<Uri, String>>()
+    private val uploadJobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
 
     init {
         clearPlayDir()
@@ -639,6 +640,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _uploads.update { list -> list.map { if (it.id == id) change(it) else it } }
     }
 
+    /**
+     * Stops a waiting or running upload and removes it from the list. Cancelling the coroutine runs the uploader's
+     * own cleanup, which deletes any pieces already sent to the channel. Downloads are not touched.
+     */
+    fun cancelUpload(id: String) {
+        val item = _uploads.value.firstOrNull { it.id == id } ?: return
+        if (item.download) return
+        if (item.status != UploadStatus.Queued && item.status != UploadStatus.Encrypting && item.status != UploadStatus.Uploading) return
+        uploadJobs.remove(id)?.cancel()
+        sources.remove(id)
+        _uploads.update { list -> list.filterNot { it.id == id } }
+    }
+
     fun dismissUpload(id: String) {
         _uploads.update { list -> list.filterNot { it.id == id && (it.status == UploadStatus.Done || it.status == UploadStatus.Failed) } }
     }
@@ -658,7 +672,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // Not every provider allows it; the current grant is enough while the app is open.
         }
         _uploads.update { it + UploadItem(id, meta.name, meta.size.coerceAtLeast(0), 0, UploadStatus.Queued) }
-        viewModelScope.launch {
+        val job = viewModelScope.launch {
             uploadMutex.withLock {
                 var copy: File? = null
                 try {
@@ -690,6 +704,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
+        uploadJobs[id] = job
+        job.invokeOnCompletion { uploadJobs.remove(id) }
     }
 
     private fun requireReady(): TdClient {
