@@ -51,6 +51,8 @@ class Uploader(
     private val workDir: File,
     private val chatId: Long,
     private val random: SecureRandom = SecureRandom(),
+    /** Called before each chunk. It may suspend (Pause) and is cancelled with the upload. */
+    private val beforeChunk: suspend () -> Unit = {},
 ) {
 
     suspend fun upload(
@@ -73,6 +75,7 @@ class Uploader(
             source.open().use { raw ->
                 val input = DigestInputStream(BufferedInputStream(raw, 1 shl 16), digest)
                 for (chunk in 0 until layout.chunkCount) {
+                    beforeChunk()
                     val tmp = File(workDir, "$hex-$chunk.bin")
                     try {
                         onProgress(done, Phase.Encrypting, chunk, layout.chunkCount)

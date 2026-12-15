@@ -48,7 +48,7 @@ private fun UploadItem.active() = status == UploadStatus.Queued || status == Upl
 
 /** Uploads and downloads: one big card for what is moving now, then a row per file. */
 @Composable
-fun TransfersTab(uploads: List<UploadItem>, onDismiss: (String) -> Unit, onRetry: (String) -> Unit, onCancel: (String) -> Unit = {}) {
+fun TransfersTab(uploads: List<UploadItem>, onDismiss: (String) -> Unit, onRetry: (String) -> Unit, onCancel: (String) -> Unit = {}, onPause: (String) -> Unit = {}) {
     var dir by remember { mutableStateOf(Dir.Up) }
     var show by remember { mutableStateOf(Show.All) }
     val inDir = uploads.filter { (it.download) == (dir == Dir.Down) }
@@ -107,7 +107,7 @@ fun TransfersTab(uploads: List<UploadItem>, onDismiss: (String) -> Unit, onRetry
             )
         }
         if (hero != null) {
-            HeroCard(hero, onCancel)
+            HeroCard(hero, onCancel, onPause)
             Spacer(Modifier.height(12.dp))
         }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -118,7 +118,7 @@ fun TransfersTab(uploads: List<UploadItem>, onDismiss: (String) -> Unit, onRetry
 }
 
 @Composable
-private fun HeroCard(u: UploadItem, onCancel: (String) -> Unit) {
+private fun HeroCard(u: UploadItem, onCancel: (String) -> Unit, onPause: (String) -> Unit) {
     val pct = if (u.totalBytes > 0) (u.doneBytes * 100 / u.totalBytes).toInt().coerceIn(0, 100) else 0
     val shape = RoundedCornerShape(24.dp)
     Column(
@@ -160,15 +160,21 @@ private fun HeroCard(u: UploadItem, onCancel: (String) -> Unit) {
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            if (u.status == UploadStatus.Encrypting) "Encrypting on this phone" else if (u.download) "Downloading and decrypting" else "Sending encrypted pieces to Telegram",
+            if (u.paused) "Paused. Tap Resume to continue." else if (u.status == UploadStatus.Encrypting) "Encrypting on this phone" else if (u.download) "Downloading and decrypting" else "Sending encrypted pieces to Telegram",
             color = NyagroColors.Muted, fontSize = 12.sp,
         )
         if (!u.download) {
             Spacer(Modifier.height(10.dp))
-            Text(
-                "Cancel", color = Color(0xFFB42318), fontWeight = FontWeight.Bold, fontSize = 12.sp,
-                modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFFFDECEA)).clickable { onCancel(u.id) }.padding(horizontal = 14.dp, vertical = 8.dp),
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    if (u.paused) "Resume" else "Pause", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(NyagroColors.Sky600).clickable { onPause(u.id) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                )
+                Text(
+                    "Cancel", color = Color(0xFFB42318), fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFFFDECEA)).clickable { onCancel(u.id) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                )
+            }
         }
     }
 }

@@ -5,6 +5,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
+import app.nyagro.transfer.TrashInfo
+import app.nyagro.transfer.inTrash
 import app.nyagro.transfer.inVault
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
@@ -97,6 +99,11 @@ fun HomeShell(
     onDismissUpload: (String) -> Unit,
     onRetryUpload: (String) -> Unit,
     onCancelUpload: (String) -> Unit = {},
+    onPauseUpload: (String) -> Unit = {},
+    trashInfo: Map<String, TrashInfo> = emptyMap(),
+    onRestore: (String) -> Unit = {},
+    onDeleteForever: (String) -> Unit = {},
+    onEmptyTrash: () -> Unit = {},
     onSave: (String, Uri) -> Unit,
     onDelete: (String) -> Unit,
     onOpenImage: (String) -> Unit,
@@ -116,7 +123,8 @@ fun HomeShell(
     onToggleStar: (String) -> Unit,
     onFullscreen: (String, String, Long, Float) -> Unit,
 ) {
-    val everything = files
+    val trashed = remember(files) { files.filter { it.inTrash() } }
+    val everything = remember(files) { files.filter { !it.inTrash() } }
     val files = remember(everything) { everything.filter { !it.inVault() } }
     var pendingDownload by remember { mutableStateOf<List<String>>(emptyList()) }
     var noLock by remember { mutableStateOf(false) }
@@ -198,6 +206,7 @@ fun HomeShell(
                         onDismissNotice = onDismissNotice,
                         onPick = onPick,
                         onOpenTransfers = { overlay = "transfers" },
+                        onOpenTrash = { overlay = "trash" },
                         onCreateFolder = onCreateFolder,
                         onForgetFolder = onForgetFolder,
                         onMove = onMove,
@@ -261,7 +270,8 @@ fun HomeShell(
                     onDownload = { pendingDownload = it; treePicker.launch(null) },
                     onLock = { if (vaultAvailable) onMoveToVault(it) else noLock = true },
                 )
-                "transfers" -> TransfersTab(uploads, onDismissUpload, onRetryUpload, onCancelUpload)
+                "transfers" -> TransfersTab(uploads, onDismissUpload, onRetryUpload, onCancelUpload, onPauseUpload)
+                "trash" -> TrashTab(trashed, trashInfo, onRestore, onDeleteForever, onEmptyTrash)
             }
         }
     }

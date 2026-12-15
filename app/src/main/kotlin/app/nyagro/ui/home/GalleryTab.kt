@@ -208,14 +208,14 @@ fun GalleryTab(
     if (confirm) {
         AlertDialog(
             onDismissRequest = { confirm = false },
-            title = { Text("Delete ${picked.size} item${if (picked.size == 1) "" else "s"}?") },
-            text = { Text("They will be removed from your private channel. This cannot be undone.") },
+            title = { Text("Move ${picked.size} item${if (picked.size == 1) "" else "s"} to Trash?") },
+            text = { Text("They stay in the Trash for 30 days and can be restored from Cloud > More > Trash.") },
             confirmButton = {
                 TextButton(onClick = {
                     picked.forEach { onDelete(it) }
                     picked = emptySet()
                     confirm = false
-                }) { Text("Delete", color = NyagroColors.Danger) }
+                }) { Text("Move to Trash", color = NyagroColors.Danger) }
             },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
         )

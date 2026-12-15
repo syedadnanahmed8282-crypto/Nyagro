@@ -125,6 +125,7 @@ fun FilesTab(
     onDismissNotice: () -> Unit,
     onPick: (Uri, String) -> Unit,
     onOpenTransfers: () -> Unit,
+    onOpenTrash: () -> Unit = {},
     onCreateFolder: (String) -> Unit,
     onForgetFolder: (String) -> Unit,
     onMove: (String, String) -> Unit,
@@ -234,6 +235,7 @@ fun FilesTab(
                     DropdownMenuItem(text = { Text("New folder") }, onClick = { moreMenu = false; newFolder = true })
                     DropdownMenuItem(text = { Text("Photos & videos") }, onClick = { moreMenu = false; onOpenGallery() })
                     DropdownMenuItem(text = { Text("Transfers") }, onClick = { moreMenu = false; onOpenTransfers() })
+                    DropdownMenuItem(text = { Text("Trash") }, onClick = { moreMenu = false; onOpenTrash() })
                 }
             }
         }
@@ -408,9 +410,9 @@ fun FilesTab(
     deleting?.let { f ->
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("Delete this file?") },
-            text = { Text("${f.name} will be removed from your private channel. This cannot be undone.") },
-            confirmButton = { TextButton(onClick = { onDelete(f.id); deleting = null }) { Text("Delete", color = NyagroColors.Danger) } },
+            title = { Text("Move to Trash?") },
+            text = { Text("${f.name} stays in the Trash for 30 days. You can restore it from More > Trash.") },
+            confirmButton = { TextButton(onClick = { onDelete(f.id); deleting = null }) { Text("Move to Trash", color = NyagroColors.Danger) } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
         )
     }
@@ -694,7 +696,7 @@ private fun FileActionSheet(
                 SheetRow(if (starred) IconKind.StarFill else IconKind.Star, if (starred) "Remove from Starred" else "Add to Starred", false, onStar)
                 if (canVault) SheetRow(IconKind.Lock, "Move to private vault", false, onVault)
                 SheetRow(IconKind.List, "Properties", false, onProps)
-                SheetRow(IconKind.Trash, "Delete", true, onDelete)
+                SheetRow(IconKind.Trash, "Move to Trash", true, onDelete)
             }
         }
     }

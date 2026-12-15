@@ -23,6 +23,10 @@ import app.nyagro.telegram.StorageChannel
 import app.nyagro.telegram.TdClient
 import app.nyagro.telegram.TdException
 import app.nyagro.transfer.FileItem
+import app.nyagro.transfer.TRASH_DAYS
+import app.nyagro.transfer.TRASH_FOLDER
+import app.nyagro.transfer.TrashInfo
+import app.nyagro.transfer.inTrash
 import app.nyagro.crypto.InvalidRecoveryKeyException
 import app.nyagro.telegram.ChannelMissingException
 import app.nyagro.ui.home.ViewerState
@@ -555,6 +559,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val sources = HashMap<String, Pair<Uri, String>>()
     private val uploadJobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
+    private val pausedIds = MutableStateFlow<Set<String>>(emptySet())
+    private val cancelledIds: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet<String>())
 
     init {
         clearPlayDir()
@@ -583,6 +589,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val (uri, folder) = sources[id] ?: return
         _uploads.update { list -> list.filterNot { it.id == id } }
         sources.remove(id)
+        cancelledIds.remove(id)
         upload(uri, folder)
     }
 
@@ -607,6 +614,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 _files.value = manifestStore().list(sessionKeys())
                     .sortedByDescending { it.createdAtMillis }
                     .map { FileItem(it.fileIdHex, it.name, it.mime, it.plainSize, it.createdAtMillis, it.chunks.size, it.folder, it.thumbMessageId != 0L) }
+                syncTrash(_files.value)
             } catch (e: Exception) {
                 // The list stays as it was; uploads and status cards report real problems.
             }
@@ -648,9 +656,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val item = _uploads.value.firstOrNull { it.id == id } ?: return
         if (item.download) return
         if (item.status != UploadStatus.Queued && item.status != UploadStatus.Encrypting && item.status != UploadStatus.Uploading) return
+        cancelledIds.add(id)
+        pausedIds.update { it - id }
         uploadJobs.remove(id)?.cancel()
-        sources.remove(id)
-        _uploads.update { list -> list.filterNot { it.id == id } }
+        // The row stays as "Cancelled" so the person can Retry it or dismiss it. The file is not forgotten.
+        update(id) { it.copy(status = UploadStatus.Failed, note = "Cancelled", paused = false) }
+    }
+
+    /**
+     * Pause holds the upload before its next 16 MB piece, so the piece that is already travelling finishes first.
+     * It works only while the app is running. A paused upload keeps the transfer queue, so other transfers wait.
+     */
+    fun togglePause(id: String) {
+        val item = _uploads.value.firstOrNull { it.id == id } ?: return
+        if (item.download) return
+        if (item.status != UploadStatus.Encrypting && item.status != UploadStatus.Uploading) return
+        val now = id !in pausedIds.value
+        pausedIds.update { if (now) it + id else it - id }
+        update(id) { it.copy(paused = now) }
     }
 
     fun dismissUpload(id: String) {
@@ -715,6 +738,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun failItem(id: String, e: Exception) {
+        if (id in cancelledIds) return
         val note = when (e) {
             is TdException -> ErrorText.friendly(e.code, e.message ?: "")
             else -> e.message ?: "Upload failed."
@@ -722,19 +746,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         update(id) { it.copy(status = UploadStatus.Failed, note = note) }
     }
 
-    private fun uploader(client: TdClient) = Uploader(
+    private fun uploader(client: TdClient, gate: suspend () -> Unit = {}) = Uploader(
         td = client,
         keys = sessionKeys(),
         store = manifestStore(),
         workDir = File(app().cacheDir, "upload"),
         chatId = prefs.storageChatId,
+        beforeChunk = gate,
     )
 
     private fun thumbStore() = ThumbStore(File(app().noBackupFilesDir, "thumbs"))
 
     /** Runs one upload and keeps the preview locally. The caller holds the transfer lock. */
     private suspend fun runUpload(id: String, client: TdClient, source: SourceFile, thumb: ByteArray?): app.nyagro.storage.FileManifest {
-        val manifest = uploader(client).upload(source) { done, phase, _, _ ->
+        val gate: suspend () -> Unit = { if (id in pausedIds.value) pausedIds.first { id !in it } }
+        val manifest = uploader(client, gate).upload(source) { done, phase, _, _ ->
+            if (id in cancelledIds) return@upload
             update(id) {
                 it.copy(doneBytes = done, status = if (phase == Phase.Uploading) UploadStatus.Uploading else UploadStatus.Encrypting)
             }
@@ -1098,21 +1125,76 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- cloud trash ----
+
+    private fun readTrash(): Map<String, TrashInfo> = prefs.trashMeta.mapNotNull { line ->
+        val p = line.split('\t')
+        if (p.size == 3) p[2].toLongOrNull()?.let { p[0] to TrashInfo(p[1], it) } else null
+    }.toMap()
+
+    /** Deleted files and where they came from. */
+    var trashInfo by mutableStateOf(readTrash())
+        private set
+
+    private fun saveTrash(map: Map<String, TrashInfo>) {
+        prefs.trashMeta = map.map { "${it.key}\t${it.value.originalFolder}\t${it.value.deletedAt}" }.toSet()
+        trashInfo = map
+    }
+
+    private val purging: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /** Stamps files that reached the trash from another phone, and removes files older than 30 days for good. */
+    private fun syncTrash(list: List<FileItem>) {
+        val trashed = list.filter { it.inTrash() }
+        if (trashed.isEmpty()) return
+        val now = System.currentTimeMillis()
+        var map = trashInfo
+        trashed.forEach { if (it.id !in map) map = map + (it.id to TrashInfo("", now)) }
+        if (map != trashInfo) saveTrash(map)
+        val limit = now - TRASH_DAYS * 24L * 60 * 60 * 1000
+        trashed.filter { (map[it.id]?.deletedAt ?: now) < limit && purging.add(it.id) }
+            .forEach { removeForever(it.id, silent = true) }
+    }
+
+    /** "Delete" everywhere in the app: the file goes to the trash and can be restored for 30 days. */
     fun deleteFile(hex: String) {
+        val item = _files.value.firstOrNull { it.id == hex } ?: return
+        if (item.inTrash()) return
+        saveTrash(trashInfo + (hex to TrashInfo(item.folder, System.currentTimeMillis())))
+        changeManifest(hex, folder = TRASH_FOLDER)
+    }
+
+    fun restoreFile(hex: String) {
+        val back = trashInfo[hex]?.originalFolder ?: ""
+        saveTrash(trashInfo - hex)
+        changeManifest(hex, folder = back)
+    }
+
+    fun deleteForever(hex: String) = removeForever(hex, silent = false)
+
+    fun emptyTrash() {
+        _files.value.filter { it.inTrash() }.forEach { removeForever(it.id, silent = false) }
+    }
+
+    private fun removeForever(hex: String, silent: Boolean) {
         val id = UUID.randomUUID().toString()
         viewModelScope.launch {
             uploadMutex.withLock {
                 try {
                     val client = td ?: throw IllegalStateException("Not connected to Telegram.")
                     deleteInternal(client, hex)
+                    saveTrash(trashInfo - hex)
                     refreshFiles()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    val note = if (e is TdException) ErrorText.friendly(e.code, e.message ?: "") else e.message ?: "Delete failed."
-                    _uploads.update { it + UploadItem(id, "Delete failed", 0, 0, UploadStatus.Failed, note) }
+                    if (!silent) {
+                        val note = if (e is TdException) ErrorText.friendly(e.code, e.message ?: "") else e.message ?: "Delete failed."
+                        _uploads.update { it + UploadItem(id, "Delete failed", 0, 0, UploadStatus.Failed, note) }
+                    }
                 }
             }
+            purging.remove(hex)
         }
     }
 

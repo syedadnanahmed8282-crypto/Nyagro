@@ -185,9 +185,9 @@ fun ImageViewer(
     if (confirm && ready != null) {
         AlertDialog(
             onDismissRequest = { confirm = false },
-            title = { Text("Delete this photo?") },
-            text = { Text("${ready.name} will be removed from your private channel. This cannot be undone.") },
-            confirmButton = { TextButton(onClick = { confirm = false; onDelete(ready.hex); onClose() }) { Text("Delete", color = NyagroColors.Danger) } },
+            title = { Text("Move to Trash?") },
+            text = { Text("${ready.name} stays in the Trash for 30 days and can be restored from Cloud > More > Trash.") },
+            confirmButton = { TextButton(onClick = { confirm = false; onDelete(ready.hex); onClose() }) { Text("Move to Trash", color = NyagroColors.Danger) } },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
         )
     }

@@ -55,6 +55,11 @@ class AppPrefs(context: Context) {
         get() = sp.getStringSet("starred", emptySet())?.toSet() ?: emptySet()
         set(v) = sp.edit().putStringSet("starred", v).apply()
 
+    /** Files in the cloud trash: "id<TAB>original folder<TAB>deleted at". Kept on this phone only. */
+    var trashMeta: Set<String>
+        get() = sp.getStringSet("trash_meta", emptySet())?.toSet() ?: emptySet()
+        set(v) = sp.edit().putStringSet("trash_meta", v).apply()
+
     /** Folders the person made that hold no file yet. They live on this phone only. */
     var emptyFolders: Set<String>
         get() = sp.getStringSet("empty_folders", emptySet())?.toSet() ?: emptySet()
