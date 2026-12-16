@@ -92,17 +92,15 @@ private fun SetupDialog(prompt: VaultPrompt.Setup, onSave: suspend (String, Stri
                 Spacer(Modifier.height(10.dp))
                 val opts = KeyboardOptions(keyboardType = if (pin) KeyboardType.NumberPassword else KeyboardType.Password)
                 OutlinedTextField(
-                    shape = NyagroFieldShape, colors = nyagroFieldColors(),
                     first, { first = if (pin) it.filter { c -> c.isDigit() }.take(8) else it }, singleLine = true,
                     label = { Text(if (pin) "New PIN (4 to 8 digits)" else "New password (6 or more)") },
-                    visualTransformation = PasswordVisualTransformation(), keyboardOptions = opts,
+                    visualTransformation = PasswordVisualTransformation(), keyboardOptions = opts, shape = NyagroFieldShape, colors = nyagroFieldColors(),
                 )
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
-                    shape = NyagroFieldShape, colors = nyagroFieldColors(),
                     second, { second = if (pin) it.filter { c -> c.isDigit() }.take(8) else it }, singleLine = true,
                     label = { Text(if (pin) "Repeat PIN" else "Repeat password") },
-                    visualTransformation = PasswordVisualTransformation(), keyboardOptions = opts,
+                    visualTransformation = PasswordVisualTransformation(), keyboardOptions = opts, shape = NyagroFieldShape, colors = nyagroFieldColors(),
                 )
                 error?.let { Text(it, color = NyagroColors.Danger, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
                 Text(
@@ -137,11 +135,10 @@ private fun UnlockDialog(lockType: String, onUnlock: suspend (String) -> String?
         text = {
             Column {
                 OutlinedTextField(
-                    shape = NyagroFieldShape, colors = nyagroFieldColors(),
                     secret, { secret = if (pin) it.filter { c -> c.isDigit() }.take(8) else it }, singleLine = true,
                     label = { Text(if (pin) "PIN" else "Password") },
                     visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = if (pin) KeyboardType.NumberPassword else KeyboardType.Password),
+                    keyboardOptions = KeyboardOptions(keyboardType = if (pin) KeyboardType.NumberPassword else KeyboardType.Password), shape = NyagroFieldShape, colors = nyagroFieldColors(),
                 )
                 error?.let { Text(it, color = NyagroColors.Danger, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
                 Text(
@@ -181,9 +178,8 @@ private fun ForgotDialog(onVerifyKey: suspend (String) -> String?, onDismiss: ()
                 )
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
-                    shape = NyagroFieldShape, colors = nyagroFieldColors(),
                     key, { key = it.uppercase() }, label = { Text("Recovery key") }, minLines = 2,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii), shape = NyagroFieldShape, colors = nyagroFieldColors(),
                 )
                 error?.let { Text(it, color = NyagroColors.Danger, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
             }
