@@ -210,12 +210,24 @@ internal class Live(val player: ExoPlayer) {
 }
 
 @Composable
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal fun rememberLive(path: String, onEnded: () -> Unit): Live {
     val context = LocalContext.current
     val endedCb by rememberUpdatedState(onEnded)
     val live = remember(path) {
-        val p = ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(if (path.startsWith("content://")) Uri.parse(path) else Uri.fromFile(File(path))))
+        val streamed = app.nyagro.transfer.StreamBridge.factoryFor(path)
+        val builder = ExoPlayer.Builder(context)
+        if (streamed != null) builder.setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(streamed))
+        val p = builder.build().apply {
+            setMediaItem(
+                MediaItem.fromUri(
+                    when {
+                        streamed != null -> Uri.parse(path)
+                        path.startsWith("content://") -> Uri.parse(path)
+                        else -> Uri.fromFile(File(path))
+                    },
+                ),
+            )
             trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
             prepare()
             playWhenReady = true

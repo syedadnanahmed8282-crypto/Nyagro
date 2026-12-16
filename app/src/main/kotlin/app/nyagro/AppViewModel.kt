@@ -389,6 +389,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun playDevice(id: String) {
         val item = devItems[id] ?: return
         playJob?.cancel()
+        stopStream()
         clearPlayDir()
         _player.value = PlayState.Ready(item.name, item.source, item.kind == app.nyagro.device.PhoneKind.Videos, id, item.size)
     }
@@ -1156,49 +1157,53 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var playJob: Job? = null
 
     private fun playDir() = File(app().noBackupFilesDir, "play")
+    private fun streamDir() = File(app().noBackupFilesDir, "stream")
+
+    private var streamSource: app.nyagro.transfer.StreamSource? = null
+
+    private fun stopStream() {
+        app.nyagro.transfer.StreamBridge.release()
+        streamSource?.close()
+        streamSource = null
+    }
 
     private fun clearPlayDir() {
         try {
             playDir().listFiles()?.forEach { it.delete() }
+            if (streamSource == null) streamDir().deleteRecursively()
         } catch (_: Exception) {
         }
     }
 
-    /** Decrypts the whole file into a private temporary file, then plays it. The file is removed when playback closes. */
+    /**
+     * Starts playing a stored video or song right away. Only the 16 MB piece being played (and the next one) is fetched
+     * and decrypted, so playback starts quickly and any point can be reached by seeking. The temporary pieces are
+     * removed when playback closes.
+     */
     fun play(hex: String) {
         if (isDevId(hex)) { playDevice(hex); return }
         val item = _files.value.firstOrNull { it.id == hex } ?: return
         val video = item.mime.startsWith("video/")
         if (!video && !item.mime.startsWith("audio/")) return
         playJob?.cancel()
+        stopStream()
         clearPlayDir()
         _player.value = PlayState.Loading(item.name, 0)
         playJob = viewModelScope.launch {
-            var target: File? = null
             try {
-                if (item.size > MAX_PLAY_BYTES) throw IOException("This file is too large to play here. Use Save instead.")
                 val client = td ?: throw IllegalStateException("Not connected to Telegram.")
                 val k = sessionKeys()
                 val manifest = withContext(Dispatchers.IO) { manifestStore().load(hex, k) }
-                val ext = item.name.substringAfterLast('.', if (video) "mp4" else "m4a").take(5).filter { it.isLetterOrDigit() }.ifEmpty { "bin" }
-                val file = File(playDir().also { it.mkdirs() }, "$hex.$ext")
-                target = file
-                var lastPct = -1
-                FileOutputStream(file).buffered(1 shl 16).use { out ->
-                    Downloader(client, k, prefs.storageChatId).download(manifest, out) { done ->
-                        val pct = if (item.size > 0) (done * 100 / item.size).toInt() else 0
-                        if (pct != lastPct) {
-                            lastPct = pct
-                            _player.value = PlayState.Loading(item.name, pct)
-                        }
-                    }
-                }
-                _player.value = PlayState.Ready(item.name, file.absolutePath, video, hex, item.size)
+                val src = app.nyagro.transfer.StreamSource.open(client, k, prefs.storageChatId, manifest, streamDir())
+                streamSource = src
+                app.nyagro.transfer.StreamBridge.attach(hex, src)
+                src.ensureChunk(0)
+                _player.value = PlayState.Ready(item.name, app.nyagro.transfer.StreamBridge.pathFor(hex, item.name), video, hex, item.size)
             } catch (e: CancellationException) {
-                target?.delete()
+                stopStream()
                 throw e
             } catch (e: Exception) {
-                target?.delete()
+                stopStream()
                 val msg = when (e) {
                     is TdException -> ErrorText.friendly(e.code, e.message ?: "")
                     is app.nyagro.crypto.CryptoException -> "The file could not be verified, so it is not played."
@@ -1212,6 +1217,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun stopPlayback() {
         playJob?.cancel()
         _player.value = null
+        stopStream()
         clearPlayDir()
     }
 
