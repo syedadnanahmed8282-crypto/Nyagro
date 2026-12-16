@@ -95,7 +95,7 @@ private fun playSource(f: PhoneFile): String = f.uri ?: f.path
 /** Photos and videos on this phone, from the internal storage and an SD card. Pick some to upload them. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun PhoneGallery(storageReady: Boolean, onPick: (Uri, String) -> Unit) {
+fun PhoneGallery(storageReady: Boolean, onPick: (Uri, String) -> Unit, onOpenDevice: (List<DevMedia>, DevMedia) -> Unit = { _, _ -> }) {
     PhoneFilesGate(header = {
         Text("Photos and videos on this phone", color = NyagroColors.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, modifier = Modifier.padding(horizontal = 20.dp))
     }) { result ->
@@ -107,7 +107,6 @@ fun PhoneGallery(storageReady: Boolean, onPick: (Uri, String) -> Unit) {
         var seg by remember { mutableIntStateOf(0) }
         var vol by remember { mutableIntStateOf(0) }
         var picked by remember { mutableStateOf<Set<String>>(emptySet()) }
-        var viewer by remember { mutableStateOf<Int?>(null) }
         var added by remember { mutableStateOf(false) }
         val byVolume = remember(all, vol) { when (vol) { 1 -> all.filter { !isSd(it) }; 2 -> all.filter { isSd(it) }; else -> all } }
         val photos = byVolume.count { it.kind == PhoneKind.Images }
@@ -148,7 +147,7 @@ fun PhoneGallery(storageReady: Boolean, onPick: (Uri, String) -> Unit) {
                             .combinedClickable(
                                 onClick = {
                                     if (picked.isNotEmpty()) picked = if (on) picked - f.path else picked + f.path
-                                    else viewer = shown.indexOf(f)
+                                    else onOpenDevice(shown.map { it.toDev() }, f.toDev())
                                 },
                                 onLongClick = { picked = if (on) picked - f.path else picked + f.path },
                             ),
@@ -197,78 +196,17 @@ fun PhoneGallery(storageReady: Boolean, onPick: (Uri, String) -> Unit) {
             }
         }
         if (added) {
-            androidx.compose.material3.AlertDialog(
+            app.nyagro.ui.components.AlertDialog(
                 onDismissRequest = { added = false },
                 title = { Text("Upload started") },
                 text = { Text("Your files are being encrypted and uploaded. Follow them in Transfers.") },
                 confirmButton = { androidx.compose.material3.TextButton(onClick = { added = false }) { Text("OK", color = NyagroColors.Sky600) } },
             )
         }
-        viewer?.let { start -> PhoneMediaViewer(shown, start) { viewer = null } }
     }
 }
 
 private fun count(n: Int, word: String) = if (n == 1) "1 $word" else "$n ${word}s"
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun PhoneMediaViewer(items: List<PhoneFile>, start: Int, onClose: () -> Unit) {
-    var playing by remember { mutableStateOf<PhoneFile?>(null) }
-    val pager = rememberPagerState(initialPage = start.coerceIn(0, (items.size - 1).coerceAtLeast(0))) { items.size }
-    Dialog(
-        onDismissRequest = { if (playing != null) playing = null else onClose() },
-        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
-    ) {
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
-            val vid = playing
-            if (vid != null) {
-                val live = rememberLive(playSource(vid)) { playing = null }
-                VideoFull(vid.name, live) { playing = null }
-            } else {
-                HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
-                    val f = items[page]
-                    val context = LocalContext.current
-                    val bmp by produceState<Bitmap?>(null, f.path) { value = decodeLarge(context, f) }
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
-                        if (f.kind == PhoneKind.Videos) {
-                            Box(
-                                Modifier.size(72.dp).clip(RoundedCornerShape(36.dp)).background(Color(0x99000000)).clickable { playing = f },
-                                contentAlignment = Alignment.Center,
-                            ) { NIcon(IconKind.PlayTri, Color.White, Modifier.size(32.dp)) }
-                        }
-                    }
-                }
-                Row(
-                    Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    GlassRound(IconKind.Back, "Back", 44.dp, onClose)
-                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        val cur = items.getOrNull(pager.currentPage)
-                        Text(cur?.name ?: "", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${pager.currentPage + 1} of ${items.size}" + (cur?.let { " · " + ByteFormat.size(it.size) } ?: ""), color = Color(0xCCFFFFFF), fontSize = 12.sp)
-                    }
-                }
-            }
-        }
-    }
-}
-
-private suspend fun decodeLarge(context: Context, f: PhoneFile): Bitmap? = withContext(Dispatchers.IO) {
-    try {
-        fun open() = if (f.uri != null) context.contentResolver.openInputStream(Uri.parse(f.uri)) else File(f.path).inputStream()
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        open()?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        if (bounds.outWidth <= 0) return@withContext DeviceThumbs.load(context, f.path, 1024, f.uri)
-        var sample = 1
-        while (bounds.outWidth / (sample * 2) >= 1600 || bounds.outHeight / (sample * 2) >= 1600) sample *= 2
-        if (f.kind == PhoneKind.Videos) return@withContext DeviceThumbs.load(context, f.path, 1024, f.uri)
-        open()?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
-    } catch (_: Throwable) {
-        null
-    }
-}
 
 // ---------------------------------------------------------------------------------------------
 // Music on this phone
@@ -325,13 +263,12 @@ object PhoneAudio {
 
 /** Songs on this phone as Songs, Albums, Artists and Folders. */
 @Composable
-fun PhoneMusic() {
+fun PhoneMusic(onOpenDevice: (List<DevMedia>, DevMedia) -> Unit = { _, _ -> }) {
     StorageAccessGate(header = { Text("Music on this phone", color = NyagroColors.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp) }) {
         val context = LocalContext.current
         val songs by produceState<List<Song>?>(null) { value = PhoneAudio.load(context) }
         var tab by remember { mutableIntStateOf(0) }
         var group by remember { mutableStateOf<String?>(null) }
-        var now by remember { mutableStateOf<Pair<List<Song>, Int>?>(null) }
         val list = songs
         if (list == null) {
             Text("Looking for music…", color = NyagroColors.Muted, fontSize = 14.sp)
@@ -359,7 +296,7 @@ fun PhoneMusic() {
                     )
                 }
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-                    items(shown.size) { i -> SongRow(shown[i]) { now = shown to i } }
+                    items(shown.size) { i -> SongRow(shown[i]) { onOpenDevice(shown.map { it.toDev() }, shown[i].toDev()) } }
                 }
             } else {
                 val groups = list.groupBy(keyOf).toSortedMap(compareBy { it.lowercase() })
@@ -386,7 +323,6 @@ fun PhoneMusic() {
                 }
             }
         }
-        now?.let { (queue, at) -> PhoneAudioPlayer(queue, at) { now = null } }
     }
 }
 
@@ -405,44 +341,5 @@ private fun SongRow(s: Song, onClick: () -> Unit) {
             Text("${s.artist} · ${s.album}", color = NyagroColors.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (s.durationMs > 0) Text(clock(s.durationMs), color = NyagroColors.Muted, fontSize = 12.sp)
-    }
-}
-
-@Composable
-private fun PhoneAudioPlayer(queue: List<Song>, start: Int, onClose: () -> Unit) {
-    var idx by remember { mutableIntStateOf(start) }
-    val song = queue[idx]
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize().background(Color(0xFFF3F9FF)).statusBarsPadding().padding(24.dp)) {
-            val live = rememberLive(song.source) { if (idx < queue.size - 1) idx += 1 else onClose() }
-            val frac = if (live.duration > 0) live.position.toFloat() / live.duration else 0f
-            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(180.dp).raised(RoundedCornerShape(40.dp), 18.dp).clip(RoundedCornerShape(40.dp)).background(NyagroColors.Sky100), contentAlignment = Alignment.Center) {
-                    NIcon(IconKind.Music, NyagroColors.Sky600, Modifier.size(72.dp))
-                }
-                Spacer(Modifier.height(24.dp))
-                Text(song.title, color = NyagroColors.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text("${song.artist} · ${song.album}", color = NyagroColors.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(20.dp))
-                SeekBar(frac, dark = false) { if (live.duration > 0) live.player.seekTo((it * live.duration).toLong()) }
-                Row(Modifier.fillMaxWidth()) {
-                    Text(clock(live.position), color = NyagroColors.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                    Text(clock(live.duration), color = NyagroColors.Muted, fontSize = 12.sp)
-                }
-                Spacer(Modifier.height(16.dp))
-                CenterControls(live, 72.dp, 52.dp, 22.dp)
-                Spacer(Modifier.height(18.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                    Text("Previous", color = if (idx > 0) NyagroColors.Sky600 else NyagroColors.Muted, fontWeight = FontWeight.Bold, fontSize = 14.sp,
-                        modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = idx > 0) { idx -= 1 }.padding(10.dp))
-                    Text("Next", color = if (idx < queue.size - 1) NyagroColors.Sky600 else NyagroColors.Muted, fontWeight = FontWeight.Bold, fontSize = 14.sp,
-                        modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = idx < queue.size - 1) { idx += 1 }.padding(10.dp))
-                }
-            }
-            Text(
-                "Close", color = NyagroColors.Sky600, fontWeight = FontWeight.Bold, fontSize = 15.sp,
-                modifier = Modifier.align(Alignment.TopStart).clip(RoundedCornerShape(10.dp)).clickable { onClose() }.padding(10.dp),
-            )
-        }
     }
 }

@@ -27,7 +27,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import app.nyagro.ui.components.AlertDialog
+import app.nyagro.ui.components.NyagroFieldShape
+import app.nyagro.ui.components.nyagroFieldColors
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -146,8 +148,11 @@ fun FilesTab(
 ) {
     val context = LocalContext.current
     var path by remember { mutableStateOf(startPath) }
+    // The system picker stops the app, which relocks the vault and resets "path".
+    // So the folder is remembered before the picker opens and used when it returns.
+    var pickFolder by rememberSaveable { mutableStateOf("") }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) onPick(uri, path)
+        if (uri != null) onPick(uri, pickFolder)
     }
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     LaunchedEffect(Unit) {
@@ -363,7 +368,7 @@ fun FilesTab(
             DropdownMenuItem(
                 text = { Text(if (path.isEmpty()) "Upload a file" else "Upload here") },
                 enabled = storageReady,
-                onClick = { fabMenu = false; picker.launch(arrayOf("*/*")) },
+                onClick = { fabMenu = false; pickFolder = path; picker.launch(arrayOf("*/*")) },
             )
             DropdownMenuItem(text = { Text("New folder") }, onClick = { fabMenu = false; newFolder = true })
         }
@@ -421,7 +426,7 @@ fun FilesTab(
         AlertDialog(
             onDismissRequest = { renaming = null },
             title = { Text("Rename") },
-            text = { OutlinedTextField(text, { text = it }, singleLine = true) },
+            text = { OutlinedTextField(text, { text = it }, singleLine = true, shape = NyagroFieldShape, colors = nyagroFieldColors()) },
             confirmButton = { TextButton(onClick = { onRename(f.id, text); renaming = null }, enabled = text.isNotBlank()) { Text("Rename") } },
             dismissButton = { TextButton(onClick = { renaming = null }) { Text("Cancel") } },
         )
@@ -431,7 +436,7 @@ fun FilesTab(
         AlertDialog(
             onDismissRequest = { newFolder = false },
             title = { Text(if (path.isEmpty()) "New folder" else "New folder in ${path.substringAfterLast('/')}") },
-            text = { OutlinedTextField(text, { text = it }, singleLine = true, placeholder = { Text("Folder name") }) },
+            text = { OutlinedTextField(text, { text = it }, singleLine = true, shape = NyagroFieldShape, colors = nyagroFieldColors(), placeholder = { Text("Folder name") }) },
             confirmButton = {
                 TextButton(
                     onClick = { onCreateFolder(if (path.isEmpty()) text else "$path/$text"); newFolder = false },
@@ -459,7 +464,7 @@ fun FilesTab(
                         )
                     }
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(typed, { typed = it }, singleLine = true, placeholder = { Text("Or a new folder, like Trips/2024") })
+                    OutlinedTextField(typed, { typed = it }, singleLine = true, shape = NyagroFieldShape, colors = nyagroFieldColors(), placeholder = { Text("Or a new folder, like Trips/2024") })
                 }
             },
             confirmButton = { TextButton(onClick = { onMove(f.id, typed); moving = null }, enabled = typed.isNotBlank()) { Text("Move to new") } },

@@ -4,7 +4,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.AlertDialog
+import app.nyagro.ui.components.AlertDialog
 import androidx.compose.material3.TextButton
 import app.nyagro.transfer.TrashInfo
 import app.nyagro.transfer.inTrash
@@ -88,6 +88,7 @@ fun HomeShell(
     onMove: (String, String) -> Unit,
     onRename: (String, String) -> Unit,
     onPlay: (String) -> Unit,
+    onRegisterDevice: (List<DevMedia>) -> Unit = {},
     onClosePlayer: () -> Unit,
     onReadNote: suspend (String) -> String?,
     onSaveNote: (String?, String, String) -> Unit,
@@ -163,6 +164,12 @@ fun HomeShell(
         cloudStarred = starOnly
         tab = Tab.Cloud.name
     }
+    var deviceQueue by remember { mutableStateOf<List<DevMedia>>(emptyList()) }
+    val openDevice: (List<DevMedia>, DevMedia) -> Unit = { list, item ->
+        deviceQueue = list
+        onRegisterDevice(list)
+        if (item.kind == app.nyagro.device.PhoneKind.Images) onOpenImage(item.id) else onPlay(item.id)
+    }
     val openFile: (FileItem) -> Unit = { f ->
         when {
             f.mime.startsWith("image/") -> onOpenImage(f.id)
@@ -200,7 +207,7 @@ fun HomeShell(
                         onOpenPhoneStorage = { tool = "Analyzer" },
                         onOpenFile = openFile,
                     )
-                    Tab.Files -> DeviceFilesTab(storageReady = ready, onPick = onPick)
+                    Tab.Files -> DeviceFilesTab(storageReady = ready, onPick = onPick, onOpenDevice = openDevice)
                     Tab.Cloud -> FilesTab(
                         storageReady = ready,
                         uploads = uploads,
@@ -279,7 +286,7 @@ fun HomeShell(
                         SourceToggle(listOf("Cloud", "This phone"), source, { source = it }, Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
                         Box(Modifier.weight(1f)) {
                             if (source == 1) {
-                                PhoneGallery(ready, onPick)
+                                PhoneGallery(ready, onPick, openDevice)
                             } else {
                                 GalleryTab(
                                     files, loadThumb, onOpenImage, onPlay, onDelete,
@@ -310,6 +317,7 @@ fun HomeShell(
                 onDismissUpload = onDismissUpload,
                 onRetryUpload = onRetryUpload,
                 onBack = { tool = "" },
+                onOpenDevice = openDevice,
             )
         }
     }
@@ -322,9 +330,11 @@ fun HomeShell(
         )
     }
     if (viewer != null) {
+        val fromPhone = (viewer as? ViewerState.Ready)?.hex?.let { isDevId(it) } ?: false
         ImageViewer(
             viewer,
-            images = (if (vaultOpen) everything else files).filter { it.mime.startsWith("image/") }.sortedByDescending { it.createdAtMillis },
+            images = if (fromPhone) deviceQueue.filter { it.kind == app.nyagro.device.PhoneKind.Images }.map { it.toItem() }
+            else (if (vaultOpen) everything else files).filter { it.mime.startsWith("image/") }.sortedByDescending { it.createdAtMillis },
             loadThumb = loadThumb,
             onOpen = onOpenImage,
             onClose = onCloseViewer,
@@ -336,11 +346,16 @@ fun HomeShell(
     }
     if (player != null) {
         // Music: next and previous move through the stored audio files in name order.
-        val songs = everything.filter { it.mime.startsWith("audio/") }.sortedBy { it.name.lowercase() }
+        val onPhone = (player as? PlayState.Ready)?.hex?.let { isDevId(it) } ?: false
+        val songs = if (onPhone) deviceQueue.filter { it.kind == app.nyagro.device.PhoneKind.Audio }.map { it.toItem() }
+        else everything.filter { it.mime.startsWith("audio/") }.sortedBy { it.name.lowercase() }
         val at = (player as? PlayState.Ready)?.let { r -> songs.indexOfFirst { it.id == r.hex } } ?: -1
-        val current = (player as? PlayState.Ready)?.hex?.let { h -> everything.firstOrNull { it.id == h } }
+        val current = (player as? PlayState.Ready)?.hex?.let { h ->
+            if (onPhone) deviceQueue.firstOrNull { it.id == h }?.toItem() else everything.firstOrNull { it.id == h }
+        }
         val sameFolder = current?.let { c ->
-            everything.filter { it.mime.startsWith("video/") && it.folder == c.folder && it.id != c.id }.sortedBy { it.name.lowercase() }
+            if (onPhone) deviceQueue.filter { it.kind == app.nyagro.device.PhoneKind.Videos && it.id != c.id }.map { it.toItem() }
+            else everything.filter { it.mime.startsWith("video/") && it.folder == c.folder && it.id != c.id }.sortedBy { it.name.lowercase() }
         }.orEmpty()
         PlayerScreen(
             player, onClosePlayer,

@@ -66,11 +66,12 @@ fun ToolsTab(
     onDismissUpload: (String) -> Unit,
     onRetryUpload: (String) -> Unit,
     onBack: () -> Unit,
+    onOpenDevice: (List<DevMedia>, DevMedia) -> Unit = { _, _ -> },
 ) {
     BackHandler { onBack() }
     when (tool) {
         "Notes" -> Notes(files, storageReady, onReadNote, onSaveNote, onDeleteNote, onBack)
-        "Music" -> Music(files, onPlay, onBack)
+        "Music" -> Music(files, onPlay, onBack, onOpenDevice)
         "Analyzer", "Large", "Duplicates", "Bin", "Hidden" -> PhoneTool(tool, onBack)
         else -> Compress(uploads, storageReady, onCompress, onDismissUpload, onRetryUpload, onBack)
     }
@@ -168,7 +169,7 @@ private fun Notes(
 }
 
 @Composable
-private fun Music(files: List<FileItem>, onPlay: (String) -> Unit, onBack: () -> Unit) {
+private fun Music(files: List<FileItem>, onPlay: (String) -> Unit, onBack: () -> Unit, onOpenDevice: (List<DevMedia>, DevMedia) -> Unit) {
     val songs = remember(files) { files.filter { it.mime.startsWith("audio/") }.sortedBy { it.name.lowercase() } }
     var source by remember { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 24.dp, vertical = 24.dp)) {
@@ -176,7 +177,7 @@ private fun Music(files: List<FileItem>, onPlay: (String) -> Unit, onBack: () ->
         SourceToggle(listOf("This phone", "Cloud"), source, { source = it })
         Spacer(Modifier.height(12.dp))
         if (source == 0) {
-            Box(Modifier.weight(1f)) { PhoneMusic() }
+            Box(Modifier.weight(1f)) { PhoneMusic(onOpenDevice) }
         } else {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 if (songs.isEmpty()) Text("Upload audio files from the Files tab and they will show up here.", style = MaterialTheme.typography.bodyMedium, color = NyagroColors.Muted)

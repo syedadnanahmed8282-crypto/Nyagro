@@ -54,7 +54,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
-import androidx.compose.material3.AlertDialog
+import app.nyagro.ui.components.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
@@ -433,7 +433,7 @@ private fun VideoLayout(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     NIcon(IconKind.Lock, NyagroColors.Sky600, Modifier.size(17.dp))
                     Spacer(Modifier.width(7.dp))
-                    Text("Decrypted on this phone", color = NyagroColors.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                    Text(if (isDevId(state.hex)) "On this phone" else "Decrypted on this phone", color = NyagroColors.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
@@ -481,7 +481,7 @@ internal fun VideoFull(name: String, live: Live, onExit: () -> Unit) {
             GlassRound(IconKind.Back, "Exit full screen", 42.dp, onExit)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(name, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, maxLines = 1)
-                Text("Decrypted on this phone", color = Color(0xCCFFFFFF), fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+                Text("Playing in Nyagro", color = Color(0xCCFFFFFF), fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
             }
             if (live.hasCaptions) GlassRound(IconKind.Captions, if (live.captionsOn) "Hide captions" else "Show captions", 42.dp) { live.toggleCaptions() }
         }
@@ -605,7 +605,7 @@ private fun AudioLayout(
         Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
             Text(title, color = NyagroColors.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, lineHeight = 32.sp, letterSpacing = (-0.8).sp, maxLines = 2)
             Text(
-                "Decrypted on this phone" + (state.size.takeIf { it > 0 }?.let { " · ${ByteFormat.size(it)}" } ?: ""),
+                (if (isDevId(state.hex)) "On this phone" else "Decrypted on this phone") + (state.size.takeIf { it > 0 }?.let { " · ${ByteFormat.size(it)}" } ?: ""),
                 color = NyagroColors.Muted, fontWeight = FontWeight.Medium, fontSize = 14.sp,
             )
         }

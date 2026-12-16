@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.AlertDialog
+import app.nyagro.ui.components.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.Dp
@@ -148,7 +148,7 @@ fun ImageViewer(
                         NIcon(IconKind.Lock, Color(0xCCFFFFFF), Modifier.size(11.dp))
                         Spacer(Modifier.width(5.dp))
                         Text(
-                            "Decrypted on this phone" + (ready?.size?.takeIf { it > 0 }?.let { " · ${ByteFormat.size(it)}" } ?: ""),
+                            (if (ready != null && isDevId(ready.hex)) "On this phone" else "Decrypted on this phone") + (ready?.size?.takeIf { it > 0 }?.let { " · ${ByteFormat.size(it)}" } ?: ""),
                             color = Color(0xCCFFFFFF), fontWeight = FontWeight.SemiBold, fontSize = 11.sp, maxLines = 1,
                         )
                     }
@@ -192,7 +192,7 @@ fun ImageViewer(
                         }
                     }
                 }
-                Row(
+                if (!isDevId(ready.hex)) Row(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()

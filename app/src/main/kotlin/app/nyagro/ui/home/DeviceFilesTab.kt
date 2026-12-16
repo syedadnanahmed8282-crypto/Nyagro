@@ -21,7 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
+import app.nyagro.ui.components.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -64,6 +64,8 @@ import java.util.Date
 
 private class Entry(val path: String, val name: String, val isDir: Boolean, val size: Long, val modified: Long, val items: Int)
 
+private val MEDIA_KINDS = setOf(PhoneKind.Images, PhoneKind.Videos, PhoneKind.Audio)
+
 private enum class DeviceSort(val label: String) { Modified("Modified"), Name("Name"), Size("Size") }
 
 /**
@@ -71,13 +73,13 @@ private enum class DeviceSort(val label: String) { Modified("Modified"), Name("N
  * or move a file to the Recycle bin. Files starting with a dot are in Tools, under Hidden files.
  */
 @Composable
-fun DeviceFilesTab(storageReady: Boolean, onPick: (Uri, String) -> Unit) {
+fun DeviceFilesTab(storageReady: Boolean, onPick: (Uri, String) -> Unit, onOpenDevice: (List<DevMedia>, DevMedia) -> Unit = { _, _ -> }) {
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp)) {
         if (PhoneAccess.mediaOnly()) {
             MediaOnlyFiles(storageReady, onPick)
         } else {
             StorageAccessGate(header = { ScreenTitle("Files") }) {
-                Browser(storageReady, onPick)
+                Browser(storageReady, onPick, onOpenDevice)
             }
         }
     }
@@ -104,7 +106,7 @@ private fun MediaOnlyFiles(storageReady: Boolean, onPick: (Uri, String) -> Unit)
 }
 
 @Composable
-private fun Browser(storageReady: Boolean, onPick: (Uri, String) -> Unit) {
+private fun Browser(storageReady: Boolean, onPick: (Uri, String) -> Unit, onOpenDevice: (List<DevMedia>, DevMedia) -> Unit) {
     val context = LocalContext.current
     val roots = remember {
         listOf("Internal storage" to PhoneAccess.root.path) +
@@ -192,7 +194,15 @@ private fun Browser(storageReady: Boolean, onPick: (Uri, String) -> Unit) {
             items(list, key = { it.path }) { e ->
                 EntryRow(
                     e, storageReady, canDelete,
-                    onOpen = { if (e.isDir) path = e.path },
+                    onOpen = {
+                        if (e.isDir) {
+                            path = e.path
+                        } else if (kindOf(e.name) in MEDIA_KINDS) {
+                            val queue = list.filter { !it.isDir && kindOf(it.name) in MEDIA_KINDS }
+                                .map { DevMedia(it.path, null, it.name, it.size, it.modified, kindOf(it.name)) }
+                            queue.firstOrNull { it.path == e.path }?.let { onOpenDevice(queue, it) }
+                        }
+                    },
                     onUpload = {
                         onPick(Uri.fromFile(File(e.path)), "")
                         notice = "Added to uploads. Follow it in Transfers."
@@ -228,7 +238,7 @@ private fun EntryRow(e: Entry, storageReady: Boolean, canDelete: Boolean, onOpen
     var menu by remember { mutableStateOf(false) }
     val date = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(e.modified))
     Row(
-        Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(16.dp)).then(if (e.isDir) Modifier.clickable { onOpen() } else Modifier),
+        Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(16.dp)).then(if (e.isDir || kindOf(e.name) in MEDIA_KINDS) Modifier.clickable { onOpen() } else Modifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (e.isDir) {

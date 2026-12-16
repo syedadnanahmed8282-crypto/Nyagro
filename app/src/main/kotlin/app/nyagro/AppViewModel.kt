@@ -34,6 +34,10 @@ import app.nyagro.transfer.inTrash
 import app.nyagro.crypto.InvalidRecoveryKeyException
 import app.nyagro.telegram.ChannelMissingException
 import app.nyagro.ui.home.ViewerState
+import app.nyagro.ui.home.DevMedia
+import app.nyagro.ui.home.DeviceThumbs
+import app.nyagro.ui.home.decodeDeviceImage
+import app.nyagro.ui.home.isDevId
 import app.nyagro.media.Thumbnails
 import app.nyagro.storage.ThumbStore
 import app.nyagro.transfer.fetchDocument
@@ -331,6 +335,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---- image viewer ----
 
     fun openImage(hex: String) {
+        if (isDevId(hex)) { openDeviceImage(hex); return }
         val item = _files.value.firstOrNull { it.id == hex } ?: return
         viewerJob?.cancel()
         _viewer.value = ViewerState.Loading(item.name)
@@ -358,6 +363,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 _viewer.value = ViewerState.Error(item.name, e.message ?: "Could not open this file.")
             }
         }
+    }
+
+    // ---- files on this phone, shown in the same viewer and player ----
+
+    private val devItems = java.util.concurrent.ConcurrentHashMap<String, DevMedia>()
+
+    /** Remembers the phone files of the list the person opened, so next and previous can reach them. */
+    fun registerDevice(items: List<DevMedia>) {
+        if (devItems.size > 20000) devItems.clear()
+        items.forEach { devItems[it.id] = it }
+    }
+
+    private fun openDeviceImage(id: String) {
+        val item = devItems[id] ?: return
+        viewerJob?.cancel()
+        _viewer.value = ViewerState.Loading(item.name)
+        viewerJob = viewModelScope.launch {
+            val bmp = decodeDeviceImage(app(), item)
+            _viewer.value = if (bmp != null) ViewerState.Ready(item.name, bmp, id, item.size)
+            else ViewerState.Error(item.name, "This file could not be shown as a picture.")
+        }
+    }
+
+    private fun playDevice(id: String) {
+        val item = devItems[id] ?: return
+        playJob?.cancel()
+        clearPlayDir()
+        _player.value = PlayState.Ready(item.name, item.source, item.kind == app.nyagro.device.PhoneKind.Videos, id, item.size)
     }
 
     fun closeViewer() {
@@ -1012,6 +1045,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The preview of a file as a bitmap, from memory, this phone, or Telegram. Null when there is none. */
     suspend fun loadThumb(hex: String): android.graphics.Bitmap? {
+        if (isDevId(hex)) {
+            val d = devItems[hex] ?: return null
+            return DeviceThumbs.load(app(), d.path, 160, d.uri)
+        }
         thumbCache.get(hex)?.let { return it }
         return try {
             thumbSlots.withPermit {
@@ -1128,6 +1165,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Decrypts the whole file into a private temporary file, then plays it. The file is removed when playback closes. */
     fun play(hex: String) {
+        if (isDevId(hex)) { playDevice(hex); return }
         val item = _files.value.firstOrNull { it.id == hex } ?: return
         val video = item.mime.startsWith("video/")
         if (!video && !item.mime.startsWith("audio/")) return
@@ -1233,6 +1271,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     fun toggleStar(hex: String) {
+        if (isDevId(hex)) return
         val now = if (hex in starred) starred - hex else starred + hex
         prefs.starred = now
         starred = now
