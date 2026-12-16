@@ -6,6 +6,23 @@ import android.content.Context
 class AppPrefs(context: Context) {
     private val sp = context.applicationContext.getSharedPreferences("nyagro_prefs", Context.MODE_PRIVATE)
 
+    /** "", "pin" or "password". Empty until the person sets a vault lock. */
+    var vaultType: String
+        get() = sp.getString("vault_type", "") ?: ""
+        set(v) = sp.edit().putString("vault_type", v).apply()
+    var vaultSalt: String
+        get() = sp.getString("vault_salt", "") ?: ""
+        set(v) = sp.edit().putString("vault_salt", v).apply()
+    var vaultHash: String
+        get() = sp.getString("vault_hash", "") ?: ""
+        set(v) = sp.edit().putString("vault_hash", v).apply()
+    var vaultFails: Int
+        get() = sp.getInt("vault_fails", 0)
+        set(v) = sp.edit().putInt("vault_fails", v).apply()
+    var vaultLockUntil: Long
+        get() = sp.getLong("vault_lock_until", 0L)
+        set(v) = sp.edit().putLong("vault_lock_until", v).apply()
+
     var onboardingDone: Boolean
         get() = sp.getBoolean("onboarding_done", false)
         set(v) = sp.edit().putBoolean("onboarding_done", v).apply()

@@ -166,8 +166,10 @@ class MainActivity : ComponentActivity() {
                                     onOpenImage = vm::openImage,
                                     onCloseViewer = vm::closeViewer,
                                     vaultOpen = vm.vaultOpen,
-                                    vaultAvailable = deviceSecure(),
-                                    onToggleVault = { if (vm.vaultOpen) vm.changeVault(false) else askVault() },
+                                    vaultAvailable = true,
+                                    vaultConfigured = vm.vaultConfigured,
+                                    onChangeVaultLock = vm::requestVaultLockChange,
+                                    onToggleVault = vm::requestVault,
                                     onMoveToVault = vm::moveToVault,
                                     onSaveMany = vm::saveFilesToFolder,
                                     blockScreenshots = vm.blockScreenshots,
@@ -190,6 +192,15 @@ class MainActivity : ComponentActivity() {
                                         )
                                     },
                                 )
+                                app.nyagro.ui.home.VaultLockDialogs(
+                                    prompt = vm.vaultPrompt,
+                                    lockType = vm.vaultType,
+                                    onSave = vm::saveVaultLock,
+                                    onUnlock = vm::unlockVault,
+                                    onForgot = vm::vaultForgot,
+                                    onVerifyKey = vm::resetVaultLockWithKey,
+                                    onDismiss = vm::dismissVaultPrompt,
+                                )
                             }
                         }
                     }
@@ -211,22 +222,6 @@ class MainActivity : ComponentActivity() {
     private val fullscreenLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         unlocking = false
         app.nyagro.ui.home.FullscreenBridge.resultPos = r.data?.getLongExtra(app.nyagro.ui.home.FullscreenActivity.EXTRA_POSITION, 0L) ?: 0L
-    }
-
-    private val vaultLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        unlocking = false
-        if (r.resultCode == RESULT_OK) vm.changeVault(true)
-    }
-
-    private fun askVault() {
-        val km = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
-        if (!km.isDeviceSecure) return
-        @Suppress("DEPRECATION")
-        val intent = km.createConfirmDeviceCredentialIntent("Private vault", "Unlock your private vault")
-        if (intent != null) {
-            unlocking = true
-            vaultLauncher.launch(intent)
-        }
     }
 
     private fun deviceSecure(): Boolean =

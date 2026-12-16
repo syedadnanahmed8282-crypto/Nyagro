@@ -22,6 +22,8 @@ import app.nyagro.telegram.ErrorText
 import app.nyagro.telegram.StorageChannel
 import app.nyagro.telegram.TdClient
 import app.nyagro.telegram.TdException
+import app.nyagro.security.VaultLock
+import app.nyagro.security.VaultPrompt
 import app.nyagro.storage.JournalEntry
 import app.nyagro.storage.JournalStore
 import app.nyagro.transfer.FileItem
@@ -1244,7 +1246,118 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun moveToVault(hexes: List<String>) {
+        if (prefs.vaultType.isEmpty()) {
+            // The vault needs its own PIN or password first. The files move as soon as it is set.
+            pendingVaultMove = hexes
+            vaultPrompt = VaultPrompt.Setup()
+            return
+        }
         hexes.forEach { moveFile(it, app.nyagro.transfer.VAULT_FOLDER) }
+    }
+
+    // ---- vault lock: the vault's own PIN or password ----
+
+    var vaultConfigured by mutableStateOf(prefs.vaultType.isNotEmpty())
+        private set
+    var vaultType by mutableStateOf(prefs.vaultType)
+        private set
+    var vaultPrompt by mutableStateOf<VaultPrompt>(VaultPrompt.None)
+        private set
+    private var pendingVaultMove: List<String>? = null
+
+    /** Opens the vault, or locks it again when it is open. */
+    fun requestVault() {
+        if (vaultOpen) {
+            changeVault(false)
+            return
+        }
+        vaultPrompt = if (prefs.vaultType.isEmpty()) VaultPrompt.Setup() else VaultPrompt.Unlock
+    }
+
+    /** Settings: choose a new PIN or password. Only while the vault is open. */
+    fun requestVaultLockChange() {
+        if (vaultOpen) vaultPrompt = VaultPrompt.Setup(change = true)
+    }
+
+    fun dismissVaultPrompt() {
+        vaultPrompt = VaultPrompt.None
+        pendingVaultMove = null
+    }
+
+    fun vaultForgot() {
+        vaultPrompt = VaultPrompt.Forgot
+    }
+
+    /** Returns a message to show, or null when it worked. */
+    suspend fun saveVaultLock(type: String, secret: String, again: String): String? {
+        VaultLock.check(type, secret)?.let { return it }
+        if (secret != again) return if (type == VaultLock.PIN) "The two PINs are not the same." else "The two passwords are not the same."
+        val salt = VaultLock.newSalt()
+        val hash = withContext(Dispatchers.Default) { VaultLock.hash(secret, salt) }
+        val b64 = { b: ByteArray -> android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP) }
+        prefs.vaultType = type
+        prefs.vaultSalt = b64(salt)
+        prefs.vaultHash = b64(hash)
+        prefs.vaultFails = 0
+        prefs.vaultLockUntil = 0L
+        vaultType = type
+        vaultConfigured = true
+        vaultPrompt = VaultPrompt.None
+        changeVault(true)
+        pendingVaultMove?.let { list -> list.forEach { moveFile(it, app.nyagro.transfer.VAULT_FOLDER) } }
+        pendingVaultMove = null
+        return null
+    }
+
+    suspend fun unlockVault(secret: String): String? {
+        val now = System.currentTimeMillis()
+        if (prefs.vaultLockUntil > now) return "Too many tries. Wait ${(prefs.vaultLockUntil - now + 999) / 1000} seconds."
+        val ok = try {
+            val dec = { s: String -> android.util.Base64.decode(s, android.util.Base64.NO_WRAP) }
+            withContext(Dispatchers.Default) { VaultLock.matches(secret, dec(prefs.vaultSalt), dec(prefs.vaultHash)) }
+        } catch (_: Exception) {
+            false
+        }
+        if (ok) {
+            prefs.vaultFails = 0
+            prefs.vaultLockUntil = 0L
+            vaultPrompt = VaultPrompt.None
+            changeVault(true)
+            return null
+        }
+        val fails = prefs.vaultFails + 1
+        prefs.vaultFails = fails
+        val wait = VaultLock.waitSeconds(fails)
+        if (wait > 0) {
+            prefs.vaultLockUntil = System.currentTimeMillis() + wait * 1000
+            return "Wrong ${if (prefs.vaultType == VaultLock.PIN) "PIN" else "password"}. Wait $wait seconds before the next try."
+        }
+        return "Wrong ${if (prefs.vaultType == VaultLock.PIN) "PIN" else "password"}."
+    }
+
+    /** Forgot the PIN or password: the recovery key proves it is the owner, then a new one can be chosen. */
+    suspend fun resetVaultLockWithKey(text: String): String? {
+        val wrap = vault.loadRecoveryWrap() ?: return "This phone has no recovery data. Open Settings > Recovery key."
+        return withContext(Dispatchers.Default) {
+            try {
+                val rk = RecoveryKey.parse(text)
+                try {
+                    KeyHierarchy.recoverFromWrapped(rk, wrap).wipe()
+                } finally {
+                    rk.wipe()
+                }
+                null
+            } catch (e: InvalidRecoveryKeyException) {
+                "That recovery key is not valid. Please check it for typing mistakes."
+            } catch (e: app.nyagro.crypto.CryptoException) {
+                "This recovery key does not match your storage."
+            }
+        }?.also { return it } ?: run {
+            prefs.vaultFails = 0
+            prefs.vaultLockUntil = 0L
+            vaultPrompt = VaultPrompt.Setup(reset = true)
+            null
+        }
     }
 
     /** Saves several files into a folder the person picked. */

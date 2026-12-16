@@ -1,5 +1,6 @@
 package app.nyagro.ui.home
 
+import androidx.compose.runtime.mutableIntStateOf
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -111,6 +112,8 @@ fun HomeShell(
     onCloseViewer: () -> Unit,
     vaultOpen: Boolean,
     vaultAvailable: Boolean,
+    vaultConfigured: Boolean = false,
+    onChangeVaultLock: () -> Unit = {},
     onToggleVault: () -> Unit,
     onMoveToVault: (List<String>) -> Unit,
     onSaveMany: (List<String>, Uri) -> Unit,
@@ -260,6 +263,8 @@ fun HomeShell(
                     lockAvailable = lockAvailable,
                     onLockChange = onLockChange,
                     vaultOpen = vaultOpen,
+                    vaultConfigured = vaultConfigured,
+                    onChangeVaultLock = onChangeVaultLock,
                     onToggleVault = onToggleVault,
                     blockScreenshots = blockScreenshots,
                     onBlockChange = onBlockChange,
@@ -268,11 +273,23 @@ fun HomeShell(
                     chargingOnly = chargingOnly,
                     onChargingChange = onChargingChange,
                 )
-                "gallery" -> GalleryTab(
-                    files, loadThumb, onOpenImage, onPlay, onDelete,
-                    onDownload = { pendingDownload = it; treePicker.launch(null) },
-                    onLock = { if (vaultAvailable) onMoveToVault(it) else noLock = true },
-                )
+                "gallery" -> {
+                    var source by rememberSaveable { mutableIntStateOf(0) }
+                    Column(Modifier.fillMaxSize()) {
+                        SourceToggle(listOf("Cloud", "This phone"), source, { source = it }, Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+                        Box(Modifier.weight(1f)) {
+                            if (source == 1) {
+                                PhoneGallery(ready, onPick)
+                            } else {
+                                GalleryTab(
+                                    files, loadThumb, onOpenImage, onPlay, onDelete,
+                                    onDownload = { pendingDownload = it; treePicker.launch(null) },
+                                    onLock = { if (vaultAvailable) onMoveToVault(it) else noLock = true },
+                                )
+                            }
+                        }
+                    }
+                }
                 "transfers" -> TransfersTab(uploads, onDismissUpload, onRetryUpload, onCancelUpload, onPauseUpload)
                 "trash" -> TrashTab(trashed, trashInfo, onRestore, onDeleteForever, onEmptyTrash)
             }

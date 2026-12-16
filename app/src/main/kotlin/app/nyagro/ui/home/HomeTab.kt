@@ -120,6 +120,8 @@ fun HomeTab(
     val docs = total - photos - videos
     val folders = remember(visible, emptyFolders) { allFolders(visible, emptyFolders).filter { !it.contains('/') && it != VAULT_FOLDER } }
     val vaultCount = remember(allFiles) { allFiles.count { it.inVault() } }
+    val photoCount = remember(files) { files.count { it.mime.startsWith("image/") } }
+    val videoCount = remember(files) { files.count { it.mime.startsWith("video/") } }
     val recent = remember(visible) { visible.sortedByDescending { it.createdAtMillis }.take(4) }
     var newFolder by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -262,9 +264,9 @@ fun HomeTab(
 
         SectionLabel("Library")
         Column(Modifier.fillMaxWidth().raised(RoundedCornerShape(22.dp), 12.dp).clip(RoundedCornerShape(22.dp))) {
-            LibraryRow(IconKind.Image, "Photos & videos", "Stored in your cloud", onOpenGallery)
+            LibraryRow(IconKind.Image, "Photos & videos", "$photoCount photos · $videoCount videos", onOpenGallery)
             LibraryDivider()
-            LibraryRow(IconKind.Music, "Music", "Audio files you have stored", onOpenMusic)
+            LibraryRow(IconKind.Music, "Music", "On this phone and in your cloud", onOpenMusic)
             LibraryDivider()
             LibraryRow(IconKind.Star, "Starred", if (starredCount == 1) "1 file" else "$starredCount files", onOpenStarred)
         }

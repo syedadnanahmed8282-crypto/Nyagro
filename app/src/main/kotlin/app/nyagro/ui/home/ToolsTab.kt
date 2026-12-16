@@ -1,5 +1,6 @@
 package app.nyagro.ui.home
 
+import androidx.compose.runtime.mutableIntStateOf
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -169,22 +170,31 @@ private fun Notes(
 @Composable
 private fun Music(files: List<FileItem>, onPlay: (String) -> Unit, onBack: () -> Unit) {
     val songs = remember(files) { files.filter { it.mime.startsWith("audio/") }.sortedBy { it.name.lowercase() } }
-    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp)) {
+    var source by remember { mutableIntStateOf(0) }
+    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 24.dp, vertical = 24.dp)) {
         Header("Music", onBack)
-        if (songs.isEmpty()) Text("Upload audio files from the Files tab and they will show up here.", style = MaterialTheme.typography.bodyMedium, color = NyagroColors.Muted)
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            songs.forEach { s ->
-                Row(
-                    Modifier.fillMaxWidth().raised().clip(RoundedCornerShape(22.dp)).clickable { onPlay(s.id) }.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(NyagroColors.Sky100), contentAlignment = Alignment.Center) {
-                        Text("♪", color = NyagroColors.Sky600, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(s.name, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
-                        Text(ByteFormat.size(s.size), color = NyagroColors.Muted, fontSize = 12.sp)
+        SourceToggle(listOf("This phone", "Cloud"), source, { source = it })
+        Spacer(Modifier.height(12.dp))
+        if (source == 0) {
+            Box(Modifier.weight(1f)) { PhoneMusic() }
+        } else {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                if (songs.isEmpty()) Text("Upload audio files from the Files tab and they will show up here.", style = MaterialTheme.typography.bodyMedium, color = NyagroColors.Muted)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    songs.forEach { s ->
+                        Row(
+                            Modifier.fillMaxWidth().raised().clip(RoundedCornerShape(22.dp)).clickable { onPlay(s.id) }.padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(NyagroColors.Sky100), contentAlignment = Alignment.Center) {
+                                Text("♪", color = NyagroColors.Sky600, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(s.name, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
+                                Text(ByteFormat.size(s.size) + if (s.folder.isNotEmpty()) " · " + s.folder else "", color = NyagroColors.Muted, fontSize = 12.sp)
+                            }
+                        }
                     }
                 }
             }

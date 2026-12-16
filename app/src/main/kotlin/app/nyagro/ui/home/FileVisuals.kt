@@ -68,11 +68,20 @@ object DeviceThumbs {
     private val cache = LruCache<String, Bitmap>(96)
     private val slots = Semaphore(3)
 
-    suspend fun load(context: Context, path: String, size: Int = 160): Bitmap? {
-        cache.get(path)?.let { return it }
+    suspend fun load(context: Context, path: String, size: Int = 160, uri: String? = null): Bitmap? {
+        val key = (uri ?: path) + "@" + size
+        cache.get(key)?.let { return it }
         val bmp = slots.withPermit {
             withContext(Dispatchers.IO) {
                 try {
+                    if (uri != null) {
+                        // Android 10 lists media by address only, so the system makes the small picture.
+                        return@withContext if (android.os.Build.VERSION.SDK_INT >= 29) {
+                            context.contentResolver.loadThumbnail(android.net.Uri.parse(uri), android.util.Size(size, size), null)
+                        } else {
+                            null
+                        }
+                    }
                     when (kindOf(path.substringAfterLast('/'))) {
                         PhoneKind.Images -> image(path, size)
                         PhoneKind.Videos -> video(path, size)
@@ -84,7 +93,7 @@ object DeviceThumbs {
                 }
             }
         }
-        if (bmp != null) cache.put(path, bmp)
+        if (bmp != null) cache.put(key, bmp)
         return bmp
     }
 

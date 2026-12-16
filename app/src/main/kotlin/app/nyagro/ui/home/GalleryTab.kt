@@ -66,6 +66,8 @@ fun GalleryTab(
     var confirm by remember { mutableStateOf(false) }
     val selecting = picked.isNotEmpty()
 
+    val photoCount = remember(files) { files.count { it.mime.startsWith("image/") } }
+    val videoCount = remember(files) { files.count { it.mime.startsWith("video/") } }
     val media = remember(files, seg) {
         files
             .filter {
@@ -107,7 +109,8 @@ fun GalleryTab(
                                     .clickable { seg = s },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(s.label, color = if (s == seg) NyagroColors.Sky600 else NyagroColors.Muted, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                val n = when (s) { Seg.All -> photoCount + videoCount; Seg.Photos -> photoCount; Seg.Videos -> videoCount }
+                                Text("${s.label} $n", color = if (s == seg) NyagroColors.Sky600 else NyagroColors.Muted, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                             }
                         }
                     }

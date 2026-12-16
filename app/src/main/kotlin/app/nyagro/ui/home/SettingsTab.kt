@@ -72,6 +72,8 @@ fun SettingsTab(
     lockAvailable: Boolean,
     onLockChange: (Boolean) -> Unit,
     vaultOpen: Boolean,
+    vaultConfigured: Boolean = false,
+    onChangeVaultLock: () -> Unit = {},
     onToggleVault: () -> Unit,
     blockScreenshots: Boolean,
     onBlockChange: (Boolean) -> Unit,
@@ -149,8 +151,12 @@ fun SettingsTab(
             Divider()
             SwitchRow(IconKind.Phone, "Block screenshots", "Hide Nyagro in the app switcher and stop screenshots", blockScreenshots, onBlockChange, true)
             Divider()
-            SettingRow(IconKind.Lock, "Private vault", "Encrypted files behind your phone lock", if (vaultOpen) "Unlocked" else if (lockAvailable) "Locked" else "Needs lock", enabled = lockAvailable) { onToggleVault() }
+            SettingRow(IconKind.Lock, "Private vault", "Hidden files behind your own PIN or password", if (vaultOpen) "Unlocked" else if (vaultConfigured) "Locked" else "Not set", enabled = true) { onToggleVault() }
             Divider()
+            if (vaultOpen) {
+                SettingRow(IconKind.Key, "Change vault lock", "Choose a new PIN or password", "Change", enabled = true) { onChangeVaultLock() }
+                Divider()
+            }
             SettingRow(IconKind.Key, "Recovery key", "Needed to restore your files on a new phone", "Create new", enabled = ready) { confirmKey = true }
             Divider()
             SettingRow(IconKind.Lock, "Encryption", "Applied on this phone before upload", "AES-256", enabled = false) { }

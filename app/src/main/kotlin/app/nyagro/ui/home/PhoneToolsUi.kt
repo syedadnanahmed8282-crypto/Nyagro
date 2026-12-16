@@ -143,6 +143,26 @@ fun invalidatePhoneScan() {
     ScanCache.at = 0L
 }
 
+/** Waits for the storage permission and the phone scan, then shows [content] with the files found. */
+@Composable
+fun PhoneFilesGate(header: @Composable () -> Unit, content: @Composable (ScanResult) -> Unit) {
+    StorageAccessGate(header) {
+        val st = rememberScan()
+        val r = st.result
+        if (r == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(color = NyagroColors.Sky600)
+                    Spacer(Modifier.height(12.dp))
+                    Text("Looking through your phone… ${st.count}", color = NyagroColors.Muted, fontSize = 13.sp)
+                }
+            }
+        } else {
+            content(r)
+        }
+    }
+}
+
 /**
  * Shows [content] once the phone's files can be read, and until then shows [header] with the reason and the way to allow it.
  * Android 9 and older ask for the storage permission, Android 11 and newer for "All files access".

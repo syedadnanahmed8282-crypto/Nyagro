@@ -215,7 +215,7 @@ internal fun rememberLive(path: String, onEnded: () -> Unit): Live {
     val endedCb by rememberUpdatedState(onEnded)
     val live = remember(path) {
         val p = ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(Uri.fromFile(File(path))))
+            setMediaItem(MediaItem.fromUri(if (path.startsWith("content://")) Uri.parse(path) else Uri.fromFile(File(path))))
             trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
             prepare()
             playWhenReady = true
