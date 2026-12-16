@@ -478,6 +478,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             prefs.recoveryConfirmed = true
             pendingRestore = null
+            _notice.value = "Your files are back on this phone. Starred files, the vault PIN and your settings are not copied between phones: set the vault PIN again when you open the vault."
             refreshFiles()
             proceedAfterRecovery()
         } catch (e: CancellationException) {
@@ -1374,8 +1375,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return "Wrong ${if (prefs.vaultType == VaultLock.PIN) "PIN" else "password"}."
     }
 
-    /** Forgot the PIN or password: the recovery key proves it is the owner, then a new one can be chosen. */
-    suspend fun resetVaultLockWithKey(text: String): String? {
+    /** Checks a typed recovery key against this phone's stored data. Returns null when it is the right key. Nothing is changed. */
+    suspend fun checkRecoveryKey(text: String): String? {
         val wrap = vault.loadRecoveryWrap() ?: return "This phone has no recovery data. Open Settings > Recovery key."
         return withContext(Dispatchers.Default) {
             try {
@@ -1391,12 +1392,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: app.nyagro.crypto.CryptoException) {
                 "This recovery key does not match your storage."
             }
-        }?.also { return it } ?: run {
-            prefs.vaultFails = 0
-            prefs.vaultLockUntil = 0L
-            vaultPrompt = VaultPrompt.Setup(reset = true)
-            null
         }
+    }
+
+    /** Forgot the PIN or password: the recovery key proves it is the owner, then a new one can be chosen. */
+    suspend fun resetVaultLockWithKey(text: String): String? {
+        checkRecoveryKey(text)?.let { return it }
+        prefs.vaultFails = 0
+        prefs.vaultLockUntil = 0L
+        vaultPrompt = VaultPrompt.Setup(reset = true)
+        return null
     }
 
     /** Saves several files into a folder the person picked. */

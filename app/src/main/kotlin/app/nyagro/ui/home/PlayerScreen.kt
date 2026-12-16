@@ -51,7 +51,7 @@ import app.nyagro.ui.theme.pageBackground
 import app.nyagro.ui.theme.raised
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
+import app.nyagro.ui.components.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import app.nyagro.ui.components.AlertDialog

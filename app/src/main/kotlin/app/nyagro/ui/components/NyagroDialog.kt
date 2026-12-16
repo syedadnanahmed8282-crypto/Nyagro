@@ -1,7 +1,9 @@
 package app.nyagro.ui.components
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.AlertDialog as M3AlertDialog
+import androidx.compose.material3.DropdownMenu as M3DropdownMenu
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.TextFieldColors
@@ -70,5 +72,25 @@ fun AlertDialog(
         tonalElevation = 0.dp,
         titleContentColor = NyagroColors.Ink,
         textContentColor = NyagroColors.Muted,
+    )
+}
+
+/** Pop-up menus (the + button, sort, more) in the same white rounded style as the windows. */
+@Composable
+fun DropdownMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    M3DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        modifier = modifier,
+        shape = RoundedCornerShape(20.dp),
+        containerColor = Color.White,
+        tonalElevation = 0.dp,
+        shadowElevation = 14.dp,
+        content = content,
     )
 }

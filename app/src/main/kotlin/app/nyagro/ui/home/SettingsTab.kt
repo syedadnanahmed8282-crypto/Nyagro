@@ -68,6 +68,7 @@ fun SettingsTab(
     onRetry: () -> Unit,
     onNewStorage: () -> Unit,
     onNewRecoveryKey: () -> Unit,
+    onCheckRecoveryKey: suspend (String) -> String? = { "Not available." },
     lockEnabled: Boolean,
     lockAvailable: Boolean,
     onLockChange: (Boolean) -> Unit,
@@ -84,6 +85,7 @@ fun SettingsTab(
 ) {
     var confirmNew by remember { mutableStateOf(false) }
     var confirmKey by remember { mutableStateOf(false) }
+    var checkKey by remember { mutableStateOf(false) }
     val stored = remember(files) { files.filter { it.mime != NOTE_MIME } }
     val ready = channel == ChannelState.Ready
     val initials = remember(accountName) {
@@ -157,6 +159,8 @@ fun SettingsTab(
                 SettingRow(IconKind.Key, "Change vault lock", "Choose a new PIN or password", "Change", enabled = true) { onChangeVaultLock() }
                 Divider()
             }
+            SettingRow(IconKind.Key, "Check my recovery key", "Make sure the key you saved really works", "Check", enabled = ready) { checkKey = true }
+            Divider()
             SettingRow(IconKind.Key, "Recovery key", "Needed to restore your files on a new phone", "Create new", enabled = ready) { confirmKey = true }
             Divider()
             SettingRow(IconKind.Lock, "Encryption", "Applied on this phone before upload", "AES-256", enabled = false) { }
@@ -235,6 +239,7 @@ fun SettingsTab(
             dismissButton = { TextButton(onClick = { confirmNew = false }) { Text("Cancel") } },
         )
     }
+    if (checkKey) RecoveryCheckDialog(onCheckRecoveryKey) { checkKey = false }
     if (confirmKey) {
         AlertDialog(
             onDismissRequest = { confirmKey = false },

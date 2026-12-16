@@ -72,7 +72,7 @@ fun RestoreScreen(
         Text("Welcome back", style = MaterialTheme.typography.headlineLarge, color = NyagroColors.Ink)
         Spacer(Modifier.height(10.dp))
         Text(
-            "We found your private Nyagro storage in this Telegram account. Enter your recovery key to unlock it on this phone.",
+            "We found your private Nyagro storage in this Telegram account. Enter the recovery key you saved when you first set up Nyagro. It unlocks your files on this phone. The key is never sent anywhere.",
             style = MaterialTheme.typography.bodyLarge,
             color = NyagroColors.Muted,
         )
@@ -89,7 +89,8 @@ fun RestoreScreen(
             isError = state is RestoreState.AskKey && state.error != null,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
+            shape = app.nyagro.ui.components.NyagroFieldShape,
+            colors = app.nyagro.ui.components.nyagroFieldColors(),
         )
         val shown = when (state) {
             is RestoreState.AskKey -> state.error

@@ -143,6 +143,7 @@ class MainActivity : ComponentActivity() {
                                     onMove = vm::moveFile,
                                     onRename = vm::renameFile,
                                     onPlay = vm::play,
+                                    onCheckRecoveryKey = vm::checkRecoveryKey,
                                     onRegisterDevice = vm::registerDevice,
                                     onClosePlayer = vm::stopPlayback,
                                     onReadNote = vm::readNote,

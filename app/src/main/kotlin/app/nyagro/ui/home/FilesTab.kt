@@ -30,7 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import app.nyagro.ui.components.AlertDialog
 import app.nyagro.ui.components.NyagroFieldShape
 import app.nyagro.ui.components.nyagroFieldColors
-import androidx.compose.material3.DropdownMenu
+import app.nyagro.ui.components.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -199,7 +199,7 @@ fun FilesTab(
     }
     val shown = remember(visibleFiles, query, filter, sort, path, starred) {
         visibleFiles
-            .filter { if (searching) true else it.folder == path }
+            .filter { if (searching) (path.startsWith(VAULT_FOLDER) || !it.inVault()) else it.folder == path }
             .filter { filter == Filter.All || (filter == Filter.Starred && it.id in starred) || it.kind() == filter }
             .filter { !searching || it.name.contains(query.trim(), ignoreCase = true) }
             .let {
@@ -366,11 +366,16 @@ fun FilesTab(
         ) { Text("+", color = Color.White, fontWeight = FontWeight.Medium, fontSize = 32.sp) }
         DropdownMenu(expanded = fabMenu, onDismissRequest = { fabMenu = false }) {
             DropdownMenuItem(
-                text = { Text(if (path.isEmpty()) "Upload a file" else "Upload here") },
+                leadingIcon = { NIcon(IconKind.Upload, NyagroColors.Sky600, Modifier.size(20.dp)) },
+                text = { Text(if (path.isEmpty()) "Upload a file" else "Upload here", fontWeight = FontWeight.SemiBold) },
                 enabled = storageReady,
                 onClick = { fabMenu = false; pickFolder = path; picker.launch(arrayOf("*/*")) },
             )
-            DropdownMenuItem(text = { Text("New folder") }, onClick = { fabMenu = false; newFolder = true })
+            DropdownMenuItem(
+                leadingIcon = { NIcon(IconKind.FolderPlus, NyagroColors.Sky600, Modifier.size(20.dp)) },
+                text = { Text("New folder", fontWeight = FontWeight.SemiBold) },
+                onClick = { fabMenu = false; newFolder = true },
+            )
         }
     }
     }
