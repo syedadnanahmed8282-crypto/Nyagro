@@ -1225,6 +1225,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         clearPlayDir()
     }
 
+    // ---- People: faces in the photos on this phone ----
+
+    private var peopleEngine: app.nyagro.people.PeopleEngine? = null
+    private var peopleJob: Job? = null
+
+    fun people(): app.nyagro.people.PeopleEngine =
+        peopleEngine ?: app.nyagro.people.PeopleEngine(app()) { sessionKeys() }.also { peopleEngine = it }
+
+    fun startPeopleScan(photos: List<app.nyagro.device.PhoneFile>) {
+        if (peopleJob?.isActive == true) return
+        val engine = people()
+        peopleJob = viewModelScope.launch(Dispatchers.Default) {
+            engine.load()
+            engine.scan(photos)
+        }
+    }
+
+    fun stopPeopleScan() {
+        peopleJob?.cancel()
+    }
+
     // ---- app lock ----
 
     var lockEnabled by mutableStateOf(prefs.lockEnabled)

@@ -93,5 +93,9 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-ui:1.4.1")
 
+    // People: finds faces on this phone (detector model is bundled) and compares them with the FaceNet model in assets.
+    implementation("com.google.mlkit:face-detection:16.1.6")
+    implementation("org.tensorflow:tensorflow-lite:2.14.0")
+
     testImplementation("junit:junit:4.13.2")
 }

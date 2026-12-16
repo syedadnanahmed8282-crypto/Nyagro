@@ -109,6 +109,7 @@ fun HomeTab(
     onOpenFolder: (String) -> Unit,
     onOpenVault: () -> Unit,
     onOpenGallery: () -> Unit,
+    onOpenPeople: () -> Unit = {},
     onOpenMusic: () -> Unit,
     onOpenStarred: () -> Unit,
     onSeeAll: () -> Unit,
@@ -267,6 +268,8 @@ fun HomeTab(
         SectionLabel("Library")
         Column(Modifier.fillMaxWidth().raised(RoundedCornerShape(22.dp), 12.dp).clip(RoundedCornerShape(22.dp))) {
             LibraryRow(IconKind.Image, "Photos & videos", "$photoCount photos · $videoCount videos", onOpenGallery)
+            LibraryDivider()
+            LibraryRow(IconKind.Shield, "People", "Faces in photos on this phone", onOpenPeople)
             LibraryDivider()
             LibraryRow(IconKind.Music, "Music", "On this phone and in your cloud", onOpenMusic)
             LibraryDivider()

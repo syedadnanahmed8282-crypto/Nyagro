@@ -89,6 +89,9 @@ fun HomeShell(
     onRename: (String, String) -> Unit,
     onPlay: (String) -> Unit,
     onRegisterDevice: (List<DevMedia>) -> Unit = {},
+    peopleEngine: app.nyagro.people.PeopleEngine? = null,
+    onScanPeople: (List<app.nyagro.device.PhoneFile>) -> Unit = {},
+    onStopPeople: () -> Unit = {},
     onCheckRecoveryKey: suspend (String) -> String? = { "Not available." },
     onClosePlayer: () -> Unit,
     onReadNote: suspend (String) -> String?,
@@ -202,6 +205,7 @@ fun HomeShell(
                         onOpenFolder = { openCloud(it, false) },
                         onOpenVault = { if (vaultOpen) openCloud(VAULT_FOLDER, false) else { wantVaultNav = true; onToggleVault() } },
                         onOpenGallery = { overlay = "gallery" },
+                        onOpenPeople = { overlay = "people" },
                         onOpenMusic = { tool = "Music" },
                         onOpenStarred = { openCloud("", true) },
                         onSeeAll = { openCloud("", false) },
@@ -299,6 +303,7 @@ fun HomeShell(
                         }
                     }
                 }
+                "people" -> { if (peopleEngine != null) PeopleScreen(peopleEngine, onScanPeople, onStopPeople, openDevice) }
                 "transfers" -> TransfersTab(uploads, onDismissUpload, onRetryUpload, onCancelUpload, onPauseUpload)
                 "trash" -> TrashTab(trashed, trashInfo, onRestore, onDeleteForever, onEmptyTrash)
             }
