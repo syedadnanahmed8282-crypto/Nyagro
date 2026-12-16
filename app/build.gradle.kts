@@ -25,11 +25,21 @@ android {
         versionName = "0.3.0"
         buildConfigField("int", "TG_API_ID", tgApiId.toString())
         buildConfigField("String", "TG_API_HASH", "\"$tgApiHash\"")
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     sourceSets {
         getByName("main").java.srcDir("src/td/java")
+    }
+
+    // One APK per phone type instead of one big APK with both. (The old abiFilters line cannot be used together with this.)
+    // Most phones from 2018 on are arm64-v8a. Older or cheaper ones that run a 32-bit system need armeabi-v7a.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = false
+        }
     }
 
     // One fixed debug key, kept in the repo (it protects nothing), so every CI build is signed the same way
