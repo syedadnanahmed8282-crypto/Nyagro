@@ -958,11 +958,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                             val entry = JournalEntry(
                                 cp.fileId, cp.noncePrefix, cp.wrappedKey, cp.refs, cp.prefixHash,
                                 source.name, source.mime, source.size, source.folder, journalUri,
+                                cp.pendingIndex, cp.pendingHash,
                             )
                             journalStore().save(entry, sessionKeys())
                             journalHex = entry.hex
                         } catch (_: Exception) {
                             // Without a journal the upload still works; it just cannot be continued after a system stop.
+                            // An old journal must not stay either, because it would not know about the piece in flight.
+                            val hexNow = cp.fileId.joinToString("") { b -> "%02x".format(b) }
+                            try { journalStore().delete(hexNow) } catch (_: Exception) { }
                         }
                     }
                 },

@@ -25,9 +25,15 @@ class JournalEntry(
     val size: Long,
     val folder: String,
     val uri: String,
+    /** The piece in flight when this was written, -1 for none, [UNKNOWN_PENDING] for a journal of an older version. */
+    val pendingIndex: Int = -1,
+    val pendingHash: ByteArray = ByteArray(0),
 ) {
     val hex: String get() = FileManifest.hex(fileId)
 }
+
+/** Marks a journal written before pieces in flight were recorded. It is not continued. */
+const val UNKNOWN_PENDING = -2
 
 class JournalStore(private val dir: File) {
 
@@ -79,13 +85,16 @@ class JournalStore(private val dir: File) {
             o.writeLong(e.size)
             o.writeUTF(e.folder)
             writeBytes(o, e.uri.toByteArray(Charsets.UTF_8))
+            o.writeInt(e.pendingIndex)
+            writeBytes(o, e.pendingHash)
         }
         return bytes.toByteArray()
     }
 
     private fun decode(data: ByteArray): JournalEntry {
         DataInputStream(ByteArrayInputStream(data)).use { i ->
-            if (i.readUnsignedByte() != VERSION) throw IOException("unknown journal version")
+            val version = i.readUnsignedByte()
+            if (version != VERSION && version != 1) throw IOException("unknown journal version")
             val fileId = readBytes(i)
             val prefix = readBytes(i)
             val wrapped = readBytes(i)
@@ -99,7 +108,10 @@ class JournalStore(private val dir: File) {
             val size = i.readLong()
             val folder = i.readUTF()
             val uri = String(readBytes(i), Charsets.UTF_8)
-            return JournalEntry(fileId, prefix, wrapped, refs, hash, name, mime, size, folder, uri)
+            if (version == 1) return JournalEntry(fileId, prefix, wrapped, refs, hash, name, mime, size, folder, uri, UNKNOWN_PENDING)
+            val pendingIndex = i.readInt()
+            val pendingHash = readBytes(i)
+            return JournalEntry(fileId, prefix, wrapped, refs, hash, name, mime, size, folder, uri, pendingIndex, pendingHash)
         }
     }
 
@@ -116,7 +128,7 @@ class JournalStore(private val dir: File) {
 
     private companion object {
         const val EXT = ".jr"
-        const val VERSION = 1
+        const val VERSION = 2
         fun context(hex: String) = "journal:$hex".toByteArray()
     }
 }

@@ -7,6 +7,7 @@ import app.nyagro.crypto.KeyHierarchy
 import app.nyagro.storage.ChunkRef
 import app.nyagro.storage.FileManifest
 import app.nyagro.storage.JournalEntry
+import app.nyagro.storage.UNKNOWN_PENDING
 import app.nyagro.storage.ManifestStore
 import app.nyagro.storage.ThumbStore
 import app.nyagro.telegram.ErrorText
@@ -47,6 +48,10 @@ class Checkpoint(
     val wrappedKey: ByteArray,
     val refs: List<ChunkRef>,
     val prefixHash: ByteArray,
+    /** The piece that is about to be sent (or may have been sent already), or -1 when nothing is in flight. */
+    val pendingIndex: Int = -1,
+    /** SHA-256 of that piece's plain bytes. A resumed upload must produce exactly the same bytes for it. */
+    val pendingHash: ByteArray = ByteArray(0),
 )
 
 /**
@@ -108,13 +113,29 @@ class Uploader(
                         throw java.io.IOException("The file changed since the upload stopped. Upload it again.")
                     }
                 }
+                // A journal written by an older version cannot prove what was in flight, so it is not continued.
+                if (resume != null && resume.pendingIndex == UNKNOWN_PENDING) {
+                    throw java.io.IOException("This upload was saved by an older version and cannot be continued. Upload the file again.")
+                }
                 for (chunk in refs.size until layout.chunkCount) {
                     beforeChunk()
                     val tmp = File(workDir, "$hex-$chunk.bin")
                     try {
                         onProgress(done, Phase.Encrypting, chunk, layout.chunkCount)
+                        val before = (digest.clone() as MessageDigest).digest()
+                        val chunkDigest = MessageDigest.getInstance("SHA-256")
                         BufferedOutputStream(FileOutputStream(tmp), 1 shl 16).use { out ->
-                            codec.encryptChunk(chunk, input, out)
+                            codec.encryptChunk(chunk, DigestInputStream(input, chunkDigest), out)
+                        }
+                        val chunkHash = chunkDigest.digest()
+                        // Same key and same nonce must never seal two different texts. If this piece may already be in the
+                        // channel from before the stop, the file must still give exactly the same bytes for it.
+                        if (resume != null && resume.pendingIndex == chunk && !MessageDigest.isEqual(chunkHash, resume.pendingHash)) {
+                            throw java.io.IOException("The file changed since the upload stopped. Upload it again.")
+                        }
+                        // Written to the journal before sending, so a stop in the middle of sending can be checked on resume.
+                        if (refs.isNotEmpty()) {
+                            onCheckpoint(Checkpoint(fileId, prefix, wrappedKey, refs.toList(), before, chunk, chunkHash))
                         }
                         onProgress(done, Phase.Uploading, chunk, layout.chunkCount)
                         val sent = withRetry { td.sendAndAwait(chatId, document(tmp), CHUNK_TIMEOUT_MS) }
