@@ -80,6 +80,8 @@ android {
     }
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/versions/**", "META-INF/DEPENDENCIES")
+        // Phones do not use the x86 builds of the ML Kit and TensorFlow Lite libraries; they were adding about 15 MB to every APK.
+        jniLibs.excludes += setOf("lib/x86/**", "lib/x86_64/**")
     }
     testOptions {
         unitTests.isReturnDefaultValues = true
@@ -110,30 +112,20 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
 }
 
-// The build log says: "Unable to strip the following libraries, packaging them as they are". Those libraries (TDLib above all)
-// then carry their debug symbols and make the app much bigger. This strips them with the NDK's llvm-strip when one is on the machine,
-// and prints the sizes before and after. If no llvm-strip is found nothing changes.
-tasks.matching { it.name.startsWith("strip") && it.name.endsWith("DebugSymbols") }.configureEach {
+// Prints the biggest files inside each APK into the build log, so the app size can be understood.
+tasks.matching { it.name == "packageDebug" }.configureEach {
     doLast {
-        val roots = ArrayList<File>()
-        listOf("ANDROID_NDK_HOME", "ANDROID_NDK_ROOT", "ANDROID_NDK_LATEST_HOME", "ANDROID_NDK").forEach { name ->
-            System.getenv(name)?.let { roots.add(File(it)) }
-        }
-        listOf("ANDROID_HOME", "ANDROID_SDK_ROOT").forEach { name ->
-            System.getenv(name)?.let { sdk -> File(sdk, "ndk").listFiles()?.forEach { roots.add(it) } }
-        }
-        val tool = roots.map { File(it, "toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip") }.firstOrNull { it.isFile }
-        if (tool == null) {
-            println("NATIVE-STRIP no llvm-strip found, libraries stay as they are")
-            return@doLast
-        }
         outputs.files.files.forEach { out ->
-            out.walkTopDown().filter { it.isFile && it.name.endsWith(".so") }.forEach { so ->
-                val before = so.length()
-                val proc = ProcessBuilder(tool.absolutePath, "--strip-unneeded", so.absolutePath).redirectErrorStream(true).start()
-                proc.inputStream.readBytes()
-                val code = proc.waitFor()
-                println("NATIVE-STRIP " + so.parentFile.name + "/" + so.name + " " + before + " -> " + so.length() + " (exit " + code + ")")
+            out.walkTopDown().filter { it.isFile && it.name.endsWith(".apk") }.forEach { apk ->
+                println("APK-SIZE " + apk.name + " " + apk.length() + " bytes")
+                val zip = java.util.zip.ZipFile(apk)
+                try {
+                    zip.entries().toList().sortedByDescending { it.compressedSize }.take(20).forEach { e ->
+                        println("APK-SIZE   packed=" + e.compressedSize + " raw=" + e.size + " " + e.name)
+                    }
+                } finally {
+                    zip.close()
+                }
             }
         }
     }
