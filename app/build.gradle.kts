@@ -111,22 +111,3 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
 }
-
-// Prints the biggest files inside each APK into the build log, so the app size can be understood.
-tasks.matching { it.name == "packageDebug" }.configureEach {
-    doLast {
-        outputs.files.files.forEach { out ->
-            out.walkTopDown().filter { it.isFile && it.name.endsWith(".apk") }.forEach { apk ->
-                println("APK-SIZE " + apk.name + " " + apk.length() + " bytes")
-                val zip = java.util.zip.ZipFile(apk)
-                try {
-                    zip.entries().toList().sortedByDescending { it.compressedSize }.take(20).forEach { e ->
-                        println("APK-SIZE   packed=" + e.compressedSize + " raw=" + e.size + " " + e.name)
-                    }
-                } finally {
-                    zip.close()
-                }
-            }
-        }
-    }
-}
