@@ -50,6 +50,7 @@ import java.io.FileOutputStream
 import android.graphics.BitmapFactory
 import java.io.ByteArrayOutputStream
 import app.nyagro.telegram.Restorer
+import app.nyagro.storage.ByteFormat
 import app.nyagro.ui.restore.RestoreState
 import app.nyagro.transfer.Downloader
 import app.nyagro.transfer.Phase
@@ -628,12 +629,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val pausedIds = MutableStateFlow<Set<String>>(emptySet())
     private val cancelledIds: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet<String>())
 
+    private val bootMs = System.currentTimeMillis()
+
     init {
         clearPlayDir()
-        // A new process has no transfer running, so anything left in the upload work folder came from a stopped one.
+        // A new process has no transfer running, so anything left in the upload work folder from before this start came
+        // from a stopped one. Files made after this moment (a transfer started right away) are left alone.
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                File(app().cacheDir, "upload").listFiles()?.forEach { it.delete() }
+                File(app().cacheDir, "upload").listFiles()?.forEach { f -> if (f.lastModified() < bootMs) f.deleteRecursively() }
             } catch (_: Exception) {
             }
         }
@@ -1223,6 +1227,82 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _player.value = null
         stopStream()
         clearPlayDir()
+    }
+
+    // ---- Settings: clear cache and rebuild the file list ----
+
+    private fun uploadsBusy() = _uploads.value.any {
+        it.status == UploadStatus.Queued || it.status == UploadStatus.Encrypting || it.status == UploadStatus.Uploading
+    }
+
+    /** Folders that hold only temporary data. A folder in use right now is left out. */
+    private fun clearableDirs(): List<File> = buildList {
+        if (_player.value == null && streamSource == null) {
+            add(playDir())
+            add(streamDir())
+        }
+        if (!uploadsBusy()) add(File(app().cacheDir, "upload"))
+        add(File(app().noBackupFilesDir, "thumbs")) // saved previews: fetched again from Telegram when needed
+    }
+
+    private fun dirSize(f: File): Long =
+        if (f.isFile) f.length() else (f.listFiles()?.sumOf { dirSize(it) } ?: 0L)
+
+    /** Bytes that "Clear cache" would free right now. */
+    suspend fun cacheSize(): Long = withContext(Dispatchers.IO) {
+        try {
+            clearableDirs().sumOf { dirSize(it) }
+        } catch (_: Exception) {
+            0L
+        }
+    }
+
+    /** Removes temporary copies and saved previews. Your files, the file list, keys, vault and People data are not touched. */
+    fun clearCache() {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val dirs = clearableDirs()
+                val before = dirs.sumOf { dirSize(it) }
+                dirs.forEach { d -> d.listFiles()?.forEach { it.deleteRecursively() } }
+                thumbCache.evictAll()
+                _notice.value = if (before <= 0L) "Nothing to clear." else "Cleared ${ByteFormat.size(before)} of temporary data."
+            } catch (_: Exception) {
+                _notice.value = "Could not clear everything. Try again."
+            }
+        }
+    }
+
+    private var rebuildJob: Job? = null
+
+    /** Reads the private channel again and adds back any file that is missing from this phone's list. Nothing is deleted. */
+    fun rebuildIndex() {
+        if (rebuildJob?.isActive == true) return
+        val client = td
+        if (client == null || _channel.value != ChannelState.Ready) {
+            _notice.value = "Wait until your private channel is ready, then try again."
+            return
+        }
+        if (uploadsBusy()) {
+            _notice.value = "Finish or stop your uploads first, then rebuild the list."
+            return
+        }
+        _notice.value = "Reading your private channel…"
+        rebuildJob = viewModelScope.launch {
+            try {
+                val keys = sessionKeys()
+                val n = withContext(Dispatchers.IO) {
+                    Restorer(client).importManifests(prefs.storageChatId, keys, manifestStore()) { }
+                }
+                refreshFiles()
+                _notice.value = "Your file list is rebuilt. $n items found in your channel; anything missing here was added back."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: TdException) {
+                _notice.value = ErrorText.friendly(e.code, e.message ?: "")
+            } catch (e: Exception) {
+                _notice.value = e.message ?: "Could not read your channel."
+            }
+        }
     }
 
     // ---- People: faces in the photos on this phone ----

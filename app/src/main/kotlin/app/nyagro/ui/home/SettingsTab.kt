@@ -69,6 +69,9 @@ fun SettingsTab(
     onNewStorage: () -> Unit,
     onNewRecoveryKey: () -> Unit,
     onCheckRecoveryKey: suspend (String) -> String? = { "Not available." },
+    cacheBytes: suspend () -> Long = { 0L },
+    onClearCache: () -> Unit = {},
+    onRebuildIndex: () -> Unit = {},
     lockEnabled: Boolean,
     lockAvailable: Boolean,
     onLockChange: (Boolean) -> Unit,
@@ -86,6 +89,11 @@ fun SettingsTab(
     var confirmNew by remember { mutableStateOf(false) }
     var confirmKey by remember { mutableStateOf(false) }
     var checkKey by remember { mutableStateOf(false) }
+    var showPrivacy by remember { mutableStateOf(false) }
+    var confirmRebuild by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    var cache by remember { mutableStateOf<Long?>(null) }
+    androidx.compose.runtime.LaunchedEffect(notice, files) { cache = try { cacheBytes() } catch (_: Exception) { null } }
     val stored = remember(files) { files.filter { it.mime != NOTE_MIME } }
     val ready = channel == ChannelState.Ready
     val initials = remember(accountName) {
@@ -197,6 +205,16 @@ fun SettingsTab(
                 },
                 enabled = false,
             ) { }
+            Divider()
+            SettingRow(
+                IconKind.Trash, "Clear cache", "Temporary copies and saved previews. Your files stay safe.",
+                cache?.let { ByteFormat.size(it) } ?: "", enabled = true,
+            ) { onClearCache() }
+            Divider()
+            SettingRow(
+                IconKind.Transfer, "Rebuild file list", "Read your private channel again and add back anything missing here",
+                "Run", enabled = ready,
+            ) { confirmRebuild = true }
         }
         if (channel is ChannelState.Failed) {
             Spacer(Modifier.height(10.dp))
@@ -221,6 +239,21 @@ fun SettingsTab(
         SectionLabel("About")
         Group {
             SettingRow(IconKind.Shield, "About Nyagro", "from Ahmed Rasel", "Version ${BuildConfig.VERSION_NAME}", enabled = false) { }
+            Divider()
+            SettingRow(IconKind.Lock, "Privacy policy", "What Nyagro does with your data", "Read", enabled = true) { showPrivacy = true }
+            if (SupportInfo.email.isNotBlank()) {
+                Divider()
+                SettingRow(IconKind.Note, "Contact support", "Write to the developer", "Email", enabled = true) {
+                    try {
+                        context.startActivity(
+                            android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:"))
+                                .putExtra(android.content.Intent.EXTRA_EMAIL, arrayOf(SupportInfo.email))
+                                .putExtra(android.content.Intent.EXTRA_SUBJECT, "Nyagro support"),
+                        )
+                    } catch (_: Exception) {
+                    }
+                }
+            }
         }
         Spacer(Modifier.height(16.dp))
     }
@@ -240,6 +273,21 @@ fun SettingsTab(
         )
     }
     if (checkKey) RecoveryCheckDialog(onCheckRecoveryKey) { checkKey = false }
+    if (showPrivacy) PrivacyDialog { showPrivacy = false }
+    if (confirmRebuild) {
+        AlertDialog(
+            onDismissRequest = { confirmRebuild = false },
+            title = { Text("Rebuild the file list?") },
+            text = {
+                Text(
+                    "Nyagro reads your private channel again and adds back any file that is missing on this phone. " +
+                        "Nothing is deleted. It can take a while if you have many files.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { confirmRebuild = false; onRebuildIndex() }) { Text("Rebuild") } },
+            dismissButton = { TextButton(onClick = { confirmRebuild = false }) { Text("Cancel") } },
+        )
+    }
     if (confirmKey) {
         AlertDialog(
             onDismissRequest = { confirmKey = false },
