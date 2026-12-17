@@ -109,3 +109,32 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
 }
+
+// The build log says: "Unable to strip the following libraries, packaging them as they are". Those libraries (TDLib above all)
+// then carry their debug symbols and make the app much bigger. This strips them with the NDK's llvm-strip when one is on the machine,
+// and prints the sizes before and after. If no llvm-strip is found nothing changes.
+tasks.matching { it.name.startsWith("strip") && it.name.endsWith("DebugSymbols") }.configureEach {
+    doLast {
+        val roots = ArrayList<File>()
+        listOf("ANDROID_NDK_HOME", "ANDROID_NDK_ROOT", "ANDROID_NDK_LATEST_HOME", "ANDROID_NDK").forEach { name ->
+            System.getenv(name)?.let { roots.add(File(it)) }
+        }
+        listOf("ANDROID_HOME", "ANDROID_SDK_ROOT").forEach { name ->
+            System.getenv(name)?.let { sdk -> File(sdk, "ndk").listFiles()?.forEach { roots.add(it) } }
+        }
+        val tool = roots.map { File(it, "toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip") }.firstOrNull { it.isFile }
+        if (tool == null) {
+            println("NATIVE-STRIP no llvm-strip found, libraries stay as they are")
+            return@doLast
+        }
+        outputs.files.files.forEach { out ->
+            out.walkTopDown().filter { it.isFile && it.name.endsWith(".so") }.forEach { so ->
+                val before = so.length()
+                val proc = ProcessBuilder(tool.absolutePath, "--strip-unneeded", so.absolutePath).redirectErrorStream(true).start()
+                proc.inputStream.readBytes()
+                val code = proc.waitFor()
+                println("NATIVE-STRIP " + so.parentFile.name + "/" + so.name + " " + before + " -> " + so.length() + " (exit " + code + ")")
+            }
+        }
+    }
+}
