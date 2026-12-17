@@ -82,6 +82,9 @@ android {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/versions/**", "META-INF/DEPENDENCIES")
         // Phones do not use the x86 builds of the ML Kit and TensorFlow Lite libraries; they were adding about 15 MB to every APK.
         jniLibs.excludes += setOf("lib/x86/**", "lib/x86_64/**")
+        // Since the minimum Android here is 8, native libraries are stored uncompressed in the APK by default (bigger file,
+        // smaller on the phone). This compresses them in the APK instead: a smaller download, installed size a bit larger.
+        jniLibs.useLegacyPackaging = true
     }
     testOptions {
         unitTests.isReturnDefaultValues = true
