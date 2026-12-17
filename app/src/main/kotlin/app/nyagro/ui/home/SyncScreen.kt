@@ -79,15 +79,16 @@ fun SyncScreen(engine: SyncEngine, onSync: () -> Unit, onStop: () -> Unit) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                     ScreenTitle("Folder sync")
                     Text(
-                        "Back up folders from this phone to your private cloud. Files are encrypted before they leave the phone. " +
-                            "A file you delete on the phone stays in the cloud. A file you change is sent again, and the old version goes to the trash for 30 days.",
+                        "Keep folders on this phone and in your private cloud the same. New and changed files go to the cloud, encrypted before they leave the phone. " +
+                            "New files in the linked cloud folder are saved to the phone folder. A changed file is sent again and the old version goes to the cloud trash for 30 days. " +
+                            "Deleting files is not synced yet: a file deleted on one side stays on the other.",
                         color = NyagroColors.Muted, fontSize = 13.sp, lineHeight = 18.sp,
                     )
                     Spacer(Modifier.height(14.dp))
                     Column(Modifier.fillMaxWidth().raised(RoundedCornerShape(22.dp), 12.dp).padding(16.dp)) {
                         if (st.running) {
                             Text(
-                                if (st.total > 0) "Sending ${st.sent} of ${st.total} files" else (st.message ?: "Working…"),
+                                if (st.total > 0) "Syncing ${st.sent} of ${st.total} files" else (st.message ?: "Working…"),
                                 color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp,
                             )
                             if (st.total > 0) {
@@ -116,7 +117,7 @@ fun SyncScreen(engine: SyncEngine, onSync: () -> Unit, onStop: () -> Unit) {
                     }
                     Spacer(Modifier.height(16.dp))
                     st.folders.forEach { f ->
-                        FolderCard(f, onToggle = { on -> scope.launch { engine.setEnabled(f.id, on) } }, onRemove = { removing = f })
+                        FolderCard(f, onToggle = { on -> scope.launch { engine.setEnabled(f.id, on) } }, onTwoWay = { on -> scope.launch { engine.setTwoWay(f.id, on) } }, onRemove = { removing = f })
                         Spacer(Modifier.height(10.dp))
                     }
                     GradientButton("Add a folder", onClick = { addError = null; adding = true }, modifier = Modifier.fillMaxWidth(), icon = IconKind.FolderPlus)
@@ -140,7 +141,7 @@ fun SyncScreen(engine: SyncEngine, onSync: () -> Unit, onStop: () -> Unit) {
     removing?.let { f ->
         AlertDialog(
             onDismissRequest = { removing = null },
-            title = { Text("Stop backing up this folder?") },
+            title = { Text("Stop syncing this folder?") },
             text = { Text("Files already in the cloud stay there. Nyagro just stops checking ${f.path.substringAfterLast('/')}.") },
             confirmButton = { TextButton(onClick = { removing = null; scope.launch { engine.removeFolder(f.id) } }) { Text("Stop", color = NyagroColors.Danger) } },
             dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } },
@@ -149,7 +150,7 @@ fun SyncScreen(engine: SyncEngine, onSync: () -> Unit, onStop: () -> Unit) {
 }
 
 @Composable
-private fun FolderCard(f: FolderInfo, onToggle: (Boolean) -> Unit, onRemove: () -> Unit) {
+private fun FolderCard(f: FolderInfo, onToggle: (Boolean) -> Unit, onTwoWay: (Boolean) -> Unit, onRemove: () -> Unit) {
     Column(Modifier.fillMaxWidth().raised(RoundedCornerShape(22.dp), 12.dp).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -160,9 +161,17 @@ private fun FolderCard(f: FolderInfo, onToggle: (Boolean) -> Unit, onRemove: () 
         }
         Spacer(Modifier.height(8.dp))
         Text("Cloud folder: ${f.cloud}", color = NyagroColors.Ink, fontSize = 13.sp)
-        Text(if (f.synced == 1) "1 file backed up" else "${f.synced} files backed up", color = NyagroColors.Muted, fontSize = 12.sp)
+        Text(if (f.synced == 1) "1 file in sync" else "${f.synced} files in sync", color = NyagroColors.Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Bring new cloud files here", color = NyagroColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text("Off means upload only", color = NyagroColors.Muted, fontSize = 11.sp)
+            }
+            NSwitch(f.twoWay, onTwoWay)
+        }
         Text(
-            "Stop backing up", color = NyagroColors.Danger, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+            "Stop syncing", color = NyagroColors.Danger, fontWeight = FontWeight.Bold, fontSize = 13.sp,
             modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(10.dp)).clickable { onRemove() }.padding(vertical = 6.dp, horizontal = 2.dp),
         )
     }
@@ -222,7 +231,7 @@ private fun AddFolderDialog(error: String?, onDismiss: () -> Unit, onAdd: (Strin
     } else {
         AlertDialog(
             onDismissRequest = onDismiss,
-            title = { Text("Back up this folder") },
+            title = { Text("Sync this folder") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(picked.path, color = NyagroColors.Muted, fontSize = 12.sp)
@@ -233,8 +242,8 @@ private fun AddFolderDialog(error: String?, onDismiss: () -> Unit, onAdd: (Strin
                         shape = NyagroFieldShape, colors = nyagroFieldColors(), modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(8.dp))
-                    ModeRow(!existing, "Only new files", "Files added or changed from now on") { existing = false }
-                    ModeRow(existing, "Also files already here", "Sends everything in the folder first. It can take a long time.") { existing = true }
+                    ModeRow(!existing, "Only new files", "Files added or changed from now on, on the phone or in the cloud folder") { existing = false }
+                    ModeRow(existing, "Also files already here", "Sends what is on the phone and brings what is in that cloud folder. It can take a long time.") { existing = true }
                     if (error != null) Text(error, color = NyagroColors.Danger, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                 }
             },

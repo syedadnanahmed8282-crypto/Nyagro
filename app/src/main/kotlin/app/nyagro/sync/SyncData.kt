@@ -9,7 +9,7 @@ import java.io.File
 import java.io.IOException
 
 /** A phone folder that is backed up. [since] is 0 to include files that already exist, else only newer files count. */
-class SyncFolder(val id: String, val path: String, val cloudFolder: String, val since: Long, var enabled: Boolean)
+class SyncFolder(val id: String, val path: String, val cloudFolder: String, val since: Long, var enabled: Boolean, var twoWay: Boolean = true)
 
 /**
  * What was done with one file. [hex] is the cloud file it became, or empty while it is still being sent.
@@ -32,10 +32,19 @@ class SyncStore(private val dir: File) {
         try {
             val plain = keys.openMetadata(CONTEXT, file.readBytes())
             DataInputStream(ByteArrayInputStream(plain)).use { i ->
-                if (i.readUnsignedByte() != VERSION) throw IOException("unknown sync version")
+                val version = i.readUnsignedByte()
+                if (version != 1 && version != VERSION) throw IOException("unknown sync version")
                 val nf = i.readInt()
                 if (nf < 0 || nf > 1000) throw IOException("bad sync data")
-                repeat(nf) { data.folders += SyncFolder(i.readUTF(), i.readUTF(), i.readUTF(), i.readLong(), i.readBoolean()) }
+                repeat(nf) {
+                    val id = i.readUTF()
+                    val path = i.readUTF()
+                    val cloud = i.readUTF()
+                    val since = i.readLong()
+                    val enabled = i.readBoolean()
+                    val twoWay = if (version >= 2) i.readBoolean() else true
+                    data.folders += SyncFolder(id, path, cloud, since, enabled, twoWay)
+                }
                 val ne = i.readInt()
                 if (ne < 0 || ne > 5_000_000) throw IOException("bad sync data")
                 repeat(ne) {
@@ -57,7 +66,7 @@ class SyncStore(private val dir: File) {
             o.writeByte(VERSION)
             o.writeInt(data.folders.size)
             for (f in data.folders) {
-                o.writeUTF(f.id); o.writeUTF(f.path); o.writeUTF(f.cloudFolder); o.writeLong(f.since); o.writeBoolean(f.enabled)
+                o.writeUTF(f.id); o.writeUTF(f.path); o.writeUTF(f.cloudFolder); o.writeLong(f.since); o.writeBoolean(f.enabled); o.writeBoolean(f.twoWay)
             }
             o.writeInt(data.entries.size)
             for ((path, e) in data.entries) {
@@ -74,7 +83,7 @@ class SyncStore(private val dir: File) {
     }
 
     private companion object {
-        const val VERSION = 1
+        const val VERSION = 2
         val CONTEXT = "sync:v1".toByteArray()
     }
 }

@@ -272,7 +272,7 @@ fun HomeTab(
             LibraryDivider()
             LibraryRow(IconKind.Shield, "People", "Faces in photos on this phone", onOpenPeople)
             LibraryDivider()
-            LibraryRow(IconKind.CloudUp, "Folder sync", "Back up phone folders to your cloud", onOpenSync)
+            LibraryRow(IconKind.CloudUp, "Folder sync", "Keep phone folders and your cloud in sync", onOpenSync)
             LibraryDivider()
             LibraryRow(IconKind.Music, "Music", "On this phone and in your cloud", onOpenMusic)
             LibraryDivider()

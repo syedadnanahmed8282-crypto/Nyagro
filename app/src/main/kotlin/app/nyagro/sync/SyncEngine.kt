@@ -21,6 +21,9 @@ import java.util.UUID
 /** Called by the app when one of the engine's uploads ends. */
 class SyncHook(val done: (String) -> Unit, val failed: () -> Unit)
 
+/** A file in the cloud, as the engine needs to know it. */
+class CloudFile(val id: String, val name: String, val size: Long, val folder: String, val created: Long)
+
 /** What the engine needs from the rest of the app. */
 class SyncHost(
     val ready: () -> Boolean,
@@ -30,9 +33,11 @@ class SyncHost(
     val findCloud: (name: String, size: Long, folder: String) -> String?,
     val replaceOld: (String) -> Unit,
     val isInterrupted: (String) -> Boolean,
+    val cloudFiles: () -> List<CloudFile>,
+    val download: (String, File, SyncHook) -> Unit,
 )
 
-data class FolderInfo(val id: String, val path: String, val cloud: String, val enabled: Boolean, val synced: Int)
+data class FolderInfo(val id: String, val path: String, val cloud: String, val enabled: Boolean, val synced: Int, val twoWay: Boolean = true)
 
 data class SyncState(
     val loaded: Boolean = false,
@@ -56,7 +61,8 @@ class SyncEngine(
     private val keys: () -> KeyHierarchy,
     private val host: SyncHost,
 ) {
-    private class Candidate(val path: String, val size: Long, val modified: Long, val cloud: String, val prev: String)
+    private class Candidate(val path: String, val size: Long, val modified: Long, val cloud: String, val prev: String, val hex: String = "")
+    private val Candidate.down: Boolean get() = hex.isNotEmpty()
 
     private val store = SyncStore(dir)
     private val lock = Mutex()
@@ -78,7 +84,7 @@ class SyncEngine(
     private fun publish() {
         val folders = data.folders.map { f ->
             val prefix = f.path + "/"
-            FolderInfo(f.id, f.path, f.cloudFolder, f.enabled, data.entries.count { (p, e) -> e.hex.isNotEmpty() && p.startsWith(prefix) })
+            FolderInfo(f.id, f.path, f.cloudFolder, f.enabled, data.entries.count { (p, e) -> e.hex.isNotEmpty() && p.startsWith(prefix) }, f.twoWay)
         }
         _state.value = SyncState(loaded, folders, running, runTotal, runSent, runFailed, message)
     }
@@ -141,6 +147,16 @@ class SyncEngine(
         }
     }
 
+    suspend fun setTwoWay(id: String, on: Boolean) {
+        withContext(Dispatchers.IO) {
+            lock.withLock {
+                data.folders.firstOrNull { it.id == id }?.twoWay = on
+                saveLocked()
+                publish()
+            }
+        }
+    }
+
     suspend fun setEnabled(id: String, on: Boolean) {
         withContext(Dispatchers.IO) {
             lock.withLock {
@@ -193,7 +209,7 @@ class SyncEngine(
                     if (manual) failedPaths.clear()
                     publish()
                     Pair(
-                        data.folders.filter { it.enabled }.map { SyncFolder(it.id, it.path, it.cloudFolder, it.since, true) },
+                        data.folders.filter { it.enabled }.map { SyncFolder(it.id, it.path, it.cloudFolder, it.since, true, it.twoWay) },
                         HashMap(data.entries),
                     )
                 }
@@ -217,6 +233,7 @@ class SyncEngine(
                     }
                     queue.addLast(c)
                 }
+                queueDownloadsLocked(folders)
                 runTotal = queue.size
                 saveLocked()
                 pumpLocked()
@@ -232,6 +249,63 @@ class SyncEngine(
                 publish()
             }
         }
+    }
+
+    /** Cloud files in a linked cloud folder that this phone has never seen are saved into the matching phone folder. */
+    private fun queueDownloadsLocked(folders: List<SyncFolder>) {
+        val wanted = folders.filter { it.twoWay }
+        if (wanted.isEmpty()) return
+        val known = HashSet<String>()
+        for (e in data.entries.values) {
+            if (e.hex.isNotEmpty()) known += e.hex
+            if (e.prev.isNotEmpty()) known += e.prev
+        }
+        val cloud = try { host.cloudFiles() } catch (_: Exception) { return }
+        for (f in wanted) {
+            val rootDir = File(f.path)
+            val rootCanon = try { rootDir.canonicalPath } catch (_: Exception) { continue }
+            for (cf in cloud) {
+                if (cf.id in known || cf.created < f.since) continue
+                if (cf.folder != f.cloudFolder && !cf.folder.startsWith(f.cloudFolder + "/")) continue
+                val parts = cf.folder.removePrefix(f.cloudFolder).split('/').filter { it.isNotEmpty() }
+                if (parts.any { it == "." || it == ".." || it.startsWith(".") }) continue
+                var dir = rootDir
+                for (part in parts) dir = File(dir, part.replace('\\', '_'))
+                var target = File(dir, safeFileName(cf.name))
+                val canon = try { target.canonicalPath } catch (_: Exception) { continue }
+                if (!canon.startsWith("$rootCanon/")) continue
+                if (target.exists()) {
+                    if (target.isFile && target.length() == cf.size) {
+                        // The same file is already here: remember it, do not copy it again.
+                        data.entries[target.path] = SyncEntry(target.length(), target.lastModified(), cf.id, "")
+                        known += cf.id
+                        continue
+                    }
+                    target = freeName(target)
+                }
+                if (queue.any { it.path == target.path }) continue
+                queue.addLast(Candidate(target.path, cf.size, 0L, cf.folder, "", cf.id))
+                known += cf.id
+            }
+        }
+    }
+
+    private fun safeFileName(raw: String): String {
+        val cleaned = raw.map { if (it == '/' || it == '\\' || it.code < 32) '_' else it }.joinToString("").trim()
+        val base = if (cleaned.isEmpty() || cleaned == "." || cleaned == "..") "file" else cleaned
+        return if (base.length <= 120) base else base.take(100) + "." + base.substringAfterLast('.', "").take(15)
+    }
+
+    private fun freeName(f: File): File {
+        val stem = f.name.substringBeforeLast('.', f.name)
+        val ext = if (f.name.contains('.')) "." + f.name.substringAfterLast('.') else ""
+        var n = 1
+        while (n < 1000) {
+            val c = File(f.parentFile, "$stem ($n)$ext")
+            if (!c.exists()) return c
+            n++
+        }
+        return f
     }
 
     private fun scan(folders: List<SyncFolder>, entries: Map<String, SyncEntry>): List<Candidate> {
@@ -277,6 +351,18 @@ class SyncEngine(
             }
             val c = queue.removeFirst()
             val file = File(c.path)
+            if (c.down) {
+                val space = try { file.parentFile?.let { var d: File? = it; while (d != null && !d.exists()) d = d.parentFile; d?.usableSpace } } catch (_: Exception) { null }
+                if (space != null && space < c.size + MIN_FREE) {
+                    runFailed++
+                    message = "Not enough free space on this phone to bring cloud files here."
+                    continue
+                }
+                inFlight += c.path
+                active++
+                host.download(c.hex, file, SyncHook(done = { hex -> onDone(c.path, hex, true) }, failed = { onFailed(c.path) }))
+                continue
+            }
             if (!file.isFile || file.length() != c.size || file.lastModified() != c.modified) {
                 runTotal = (runTotal - 1).coerceAtLeast(0) // changed meanwhile: the next round picks it up
                 continue
@@ -293,23 +379,28 @@ class SyncEngine(
         if (active == 0 && queue.isEmpty() && running) {
             running = false
             message = when {
-                runFailed > 0 -> "$runFailed files could not be sent. Tap Sync now to try again."
+                runFailed > 0 -> message?.takeIf { it.startsWith("Not enough") } ?: "$runFailed files could not be synced. Tap Sync now to try again."
                 message == BLOCKED -> BLOCKED
-                runSent > 0 -> "Backed up $runSent files."
-                else -> "Everything is backed up."
+                runSent > 0 -> "Synced $runSent files."
+                else -> "Everything is up to date."
             }
             saveLocked()
         }
     }
 
-    private fun onDone(path: String, hex: String) {
+    private fun onDone(path: String, hex: String, download: Boolean = false) {
         scope.launch(Dispatchers.IO) {
             lock.withLock {
                 inFlight -= path
                 active = (active - 1).coerceAtLeast(0)
                 failedPaths -= path
                 val e = data.entries[path]
-                if (e != null) {
+                if (download) {
+                    val f = File(path)
+                    data.entries[path] = SyncEntry(f.length(), f.lastModified(), hex, "")
+                    runSent++
+                    saveLocked()
+                } else if (e != null) {
                     val prev = e.prev
                     e.hex = hex
                     e.prev = ""
@@ -340,6 +431,7 @@ class SyncEngine(
 
     companion object {
         private const val MAX_ACTIVE = 3
+        private const val MIN_FREE = 200L * 1024 * 1024
         private const val MAX_DEPTH = 6
         private const val SETTLE_MS = 60_000L
         private const val BLOCKED = "Waiting: Wi-Fi only or charging only is on and not met. Tap Sync now when it is."

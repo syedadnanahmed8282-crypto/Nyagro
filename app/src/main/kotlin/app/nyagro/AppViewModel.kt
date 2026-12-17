@@ -1352,8 +1352,70 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             },
             replaceOld = { hex -> deleteFile(hex) },
             isInterrupted = { uri -> interrupted.values.any { it.uri == uri } },
+            cloudFiles = {
+                _files.value.filter { !it.inTrash() && !it.inVault() && it.mime != NOTE_MIME }
+                    .map { app.nyagro.sync.CloudFile(it.id, it.name, it.size, it.folder, it.createdAtMillis) }
+            },
+            download = { hex, dest, hook -> syncDownload(hex, dest, hook) },
         ),
     ).also { syncEngine = it }
+
+    /**
+     * Saves one cloud file into a phone folder for Folder sync. It is written to a hidden temporary file next to the
+     * target and renamed only after the whole-file check passes, so a stopped or failed copy never looks like a real file.
+     */
+    private fun syncDownload(hex: String, dest: File, hook: app.nyagro.sync.SyncHook) {
+        val item = _files.value.firstOrNull { it.id == hex }
+        if (item == null) {
+            hook.failed()
+            return
+        }
+        val id = UUID.randomUUID().toString()
+        _uploads.update { it + UploadItem(id, item.name, item.size, 0, UploadStatus.Queued, download = true) }
+        val job = viewModelScope.launch {
+            uploadMutex.withLock {
+                val tmp = File(dest.parentFile, ".${dest.name}.nyagro-part")
+                try {
+                    transferBlocked()?.let { throw IOException(it) }
+                    val client = td ?: throw IllegalStateException("Not connected to Telegram.")
+                    val k = sessionKeys()
+                    val manifest = withContext(Dispatchers.IO) { manifestStore().load(hex, k) }
+                    update(id) { it.copy(totalBytes = manifest.plainSize, status = UploadStatus.Uploading) }
+                    withContext(Dispatchers.IO) {
+                        dest.parentFile?.mkdirs()
+                        tmp.delete()
+                        tmp.outputStream().buffered(1 shl 16).use { sink ->
+                            Downloader(client, k, prefs.storageChatId).download(manifest, sink) { done ->
+                                update(id) { it.copy(doneBytes = done) }
+                            }
+                        }
+                        if (dest.exists() || !tmp.renameTo(dest)) throw IOException("Could not save the file in that folder.")
+                    }
+                    try {
+                        android.media.MediaScannerConnection.scanFile(app(), arrayOf(dest.path), null, null)
+                    } catch (_: Exception) {
+                    }
+                    update(id) { it.copy(doneBytes = it.totalBytes, status = UploadStatus.Done) }
+                    hook.done(hex)
+                } catch (e: CancellationException) {
+                    tmp.delete()
+                    hook.failed()
+                    throw e
+                } catch (e: Exception) {
+                    tmp.delete()
+                    val note = when (e) {
+                        is TdException -> ErrorText.friendly(e.code, e.message ?: "")
+                        is app.nyagro.crypto.CryptoException -> "The file could not be verified, so it was not saved."
+                        else -> e.message ?: "Save failed."
+                    }
+                    update(id) { it.copy(status = UploadStatus.Failed, note = note) }
+                    hook.failed()
+                }
+            }
+        }
+        uploadJobs[id] = job
+        job.invokeOnCompletion { uploadJobs.remove(id) }
+    }
 
     fun syncNow(manual: Boolean = true) {
         viewModelScope.launch(Dispatchers.IO) {
