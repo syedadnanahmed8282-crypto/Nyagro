@@ -31,6 +31,7 @@ import app.nyagro.transfer.TRASH_DAYS
 import app.nyagro.transfer.TRASH_FOLDER
 import app.nyagro.transfer.TrashInfo
 import app.nyagro.transfer.inTrash
+import app.nyagro.transfer.inVault
 import app.nyagro.crypto.InvalidRecoveryKeyException
 import app.nyagro.telegram.ChannelMissingException
 import app.nyagro.ui.home.ViewerState
@@ -630,8 +631,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val cancelledIds: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet<String>())
 
     private val bootMs = System.currentTimeMillis()
+    private var syncEngine: app.nyagro.sync.SyncEngine? = null
+    private var syncAutoDone = false
 
     init {
+        // Once the cloud is ready, folders that are set up for backup are checked for new files.
+        viewModelScope.launch {
+            _channel.collect { st ->
+                if (st == ChannelState.Ready && !syncAutoDone) {
+                    syncAutoDone = true
+                    withContext(Dispatchers.IO) {
+                        try {
+                            sync().load()
+                            if (sync().hasEnabledFolders()) sync().syncNow(false)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                        }
+                    }
+                }
+            }
+        }
         clearPlayDir()
         // A new process has no transfer running, so anything left in the upload work folder from before this start came
         // from a stopped one. Files made after this moment (a transfer started right away) are left alone.
@@ -695,7 +715,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _uploads.update { list -> list.filterNot { it.id == id } }
         sources.remove(id)
         cancelledIds.remove(id)
-        upload(uri, folder)
+        enqueueUpload(uri, folder, syncHooks.remove(id))
     }
 
     // ---- files: upload and list ----
@@ -713,14 +733,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun refreshFilesNow() {
+        _files.value = manifestStore().list(sessionKeys())
+            .sortedByDescending { it.createdAtMillis }
+            .map { FileItem(it.fileIdHex, it.name, it.mime, it.plainSize, it.createdAtMillis, it.chunks.size, it.folder, it.thumbMessageId != 0L) }
+        syncTrash(_files.value)
+        loadInterrupted()
+    }
+
     fun refreshFiles() {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                _files.value = manifestStore().list(sessionKeys())
-                    .sortedByDescending { it.createdAtMillis }
-                    .map { FileItem(it.fileIdHex, it.name, it.mime, it.plainSize, it.createdAtMillis, it.chunks.size, it.folder, it.thumbMessageId != 0L) }
-                syncTrash(_files.value)
-                loadInterrupted()
+                refreshFilesNow()
             } catch (e: Exception) {
                 // The list stays as it was; uploads and status cards report real problems.
             }
@@ -787,13 +811,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _uploads.update { list -> list.filterNot { it.id == id && (it.status == UploadStatus.Done || it.status == UploadStatus.Failed) } }
     }
 
-    fun upload(uri: Uri, folder: String = "") {
+    fun upload(uri: Uri, folder: String = "") = enqueueUpload(uri, folder, null)
+
+    private val syncHooks = java.util.concurrent.ConcurrentHashMap<String, app.nyagro.sync.SyncHook>()
+
+    private fun enqueueUpload(uri: Uri, folder: String, hook: app.nyagro.sync.SyncHook?) {
         val id = UUID.randomUUID().toString()
         sources[id] = uri to folder
+        if (hook != null) syncHooks[id] = hook
         val meta = try {
             readMeta(uri)
         } catch (e: Exception) {
             _uploads.update { it + UploadItem(id, "file", 0, 0, UploadStatus.Failed, "Could not read this file.") }
+            syncHooks[id]?.failed?.invoke()
             return
         }
         try {
@@ -828,11 +858,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         source = SourceFile(meta.name, meta.mime, tmp.length(), thumb, folder) { tmp.inputStream() }
                         update(id) { it.copy(totalBytes = tmp.length()) }
                     }
-                    runUpload(id, client, source, thumb, journalUri = uri.toString(), resume = resume)
+                    val done = runUpload(id, client, source, thumb, journalUri = uri.toString(), resume = resume)
+                    syncHooks.remove(id)?.done?.invoke(done.fileIdHex)
                 } catch (e: CancellationException) {
+                    syncHooks[id]?.failed?.invoke()
                     throw e
                 } catch (e: Exception) {
                     failItem(id, e)
+                    syncHooks[id]?.failed?.invoke()
                 } finally {
                     copy?.delete()
                 }
@@ -1304,6 +1337,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    // ---- Folder sync: phone folders backed up to the cloud ----
+
+    fun sync(): app.nyagro.sync.SyncEngine = syncEngine ?: app.nyagro.sync.SyncEngine(
+        app(), File(app().noBackupFilesDir, "sync"), viewModelScope, { sessionKeys() },
+        app.nyagro.sync.SyncHost(
+            ready = { td != null && _channel.value == ChannelState.Ready },
+            blocked = { transferBlocked() },
+            refresh = { refreshFilesNow() },
+            upload = { f, folder, hook -> enqueueUpload(Uri.fromFile(f), folder, hook) },
+            findCloud = { name, size, folder ->
+                _files.value.firstOrNull { !it.inTrash() && !it.inVault() && it.name == name && it.size == size && it.folder == folder }?.id
+            },
+            replaceOld = { hex -> deleteFile(hex) },
+            isInterrupted = { uri -> interrupted.values.any { it.uri == uri } },
+        ),
+    ).also { syncEngine = it }
+
+    fun syncNow(manual: Boolean = true) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                sync().syncNow(manual)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun stopSync() = sync().stop()
 
     // ---- People: faces in the photos on this phone ----
 

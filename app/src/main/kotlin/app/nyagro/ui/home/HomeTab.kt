@@ -110,6 +110,7 @@ fun HomeTab(
     onOpenVault: () -> Unit,
     onOpenGallery: () -> Unit,
     onOpenPeople: () -> Unit = {},
+    onOpenSync: () -> Unit = {},
     onOpenMusic: () -> Unit,
     onOpenStarred: () -> Unit,
     onSeeAll: () -> Unit,
@@ -270,6 +271,8 @@ fun HomeTab(
             LibraryRow(IconKind.Image, "Photos & videos", "$photoCount photos · $videoCount videos", onOpenGallery)
             LibraryDivider()
             LibraryRow(IconKind.Shield, "People", "Faces in photos on this phone", onOpenPeople)
+            LibraryDivider()
+            LibraryRow(IconKind.CloudUp, "Folder sync", "Back up phone folders to your cloud", onOpenSync)
             LibraryDivider()
             LibraryRow(IconKind.Music, "Music", "On this phone and in your cloud", onOpenMusic)
             LibraryDivider()
