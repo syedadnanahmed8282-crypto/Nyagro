@@ -35,9 +35,13 @@ class SyncHost(
     val isInterrupted: (String) -> Boolean,
     val cloudFiles: () -> List<CloudFile>,
     val download: (String, File, SyncHook) -> Unit,
+    /** 0 in the cloud, 1 in the cloud trash, 2 gone from the cloud, 3 not known right now (the list is not loaded). */
+    val cloudStatus: (String) -> Int,
+    /** Moves a phone file to Nyagro's Recycle bin. True when it was moved. */
+    val binLocal: (File) -> Boolean,
 )
 
-data class FolderInfo(val id: String, val path: String, val cloud: String, val enabled: Boolean, val synced: Int, val twoWay: Boolean = true)
+data class FolderInfo(val id: String, val path: String, val cloud: String, val enabled: Boolean, val synced: Int, val twoWay: Boolean = true, val syncDeletes: Boolean = false)
 
 data class SyncState(
     val loaded: Boolean = false,
@@ -76,6 +80,9 @@ class SyncEngine(
     private var runTotal = 0
     private var runSent = 0
     private var runFailed = 0
+    private var runCloudTrashed = 0
+    private var runPhoneBinned = 0
+    private var guardNote: String? = null
     private var message: String? = null
 
     private val _state = MutableStateFlow(SyncState())
@@ -84,7 +91,7 @@ class SyncEngine(
     private fun publish() {
         val folders = data.folders.map { f ->
             val prefix = f.path + "/"
-            FolderInfo(f.id, f.path, f.cloudFolder, f.enabled, data.entries.count { (p, e) -> e.hex.isNotEmpty() && p.startsWith(prefix) }, f.twoWay)
+            FolderInfo(f.id, f.path, f.cloudFolder, f.enabled, data.entries.count { (p, e) -> e.hex.isNotEmpty() && p.startsWith(prefix) }, f.twoWay, f.syncDeletes)
         }
         _state.value = SyncState(loaded, folders, running, runTotal, runSent, runFailed, message)
     }
@@ -157,6 +164,16 @@ class SyncEngine(
         }
     }
 
+    suspend fun setSyncDeletes(id: String, on: Boolean) {
+        withContext(Dispatchers.IO) {
+            lock.withLock {
+                data.folders.firstOrNull { it.id == id }?.syncDeletes = on
+                saveLocked()
+                publish()
+            }
+        }
+    }
+
     suspend fun setEnabled(id: String, on: Boolean) {
         withContext(Dispatchers.IO) {
             lock.withLock {
@@ -205,11 +222,11 @@ class SyncEngine(
                 else -> {
                     running = true
                     message = "Looking for new files…"
-                    runTotal = 0; runSent = 0; runFailed = 0
+                    runTotal = 0; runSent = 0; runFailed = 0; runCloudTrashed = 0; runPhoneBinned = 0; guardNote = null
                     if (manual) failedPaths.clear()
                     publish()
                     Pair(
-                        data.folders.filter { it.enabled }.map { SyncFolder(it.id, it.path, it.cloudFolder, it.since, true, it.twoWay) },
+                        data.folders.filter { it.enabled }.map { SyncFolder(it.id, it.path, it.cloudFolder, it.since, true, it.twoWay, it.syncDeletes) },
                         HashMap(data.entries),
                     )
                 }
@@ -222,6 +239,7 @@ class SyncEngine(
             withContext(Dispatchers.IO) { host.refresh() }
             val found = withContext(Dispatchers.IO) { scan(folders, entries) }
             lock.withLock {
+                val removed = applyDeletionsLocked(folders, manual)
                 for (c in found) {
                     if (c.path in inFlight || c.path in failedPaths) continue
                     if (host.isInterrupted(Uri.fromFile(File(c.path)).toString())) continue
@@ -233,7 +251,7 @@ class SyncEngine(
                     }
                     queue.addLast(c)
                 }
-                queueDownloadsLocked(folders)
+                queueDownloadsLocked(folders, removed)
                 runTotal = queue.size
                 saveLocked()
                 pumpLocked()
@@ -251,11 +269,81 @@ class SyncEngine(
         }
     }
 
+    /**
+     * Deletions follow in both directions, only for folders with "Sync deletions" on, and always through a trash:
+     * deleted on the phone -> the cloud file goes to the cloud trash (30 days);
+     * in the cloud trash -> the phone file goes to Nyagro's Recycle bin (30 days).
+     * A phone file edited since the last sync is never removed because of a cloud deletion; it is sent again instead.
+     * When many files vanish at once on an automatic run, nothing is removed until the person taps Sync now.
+     * Returns the cloud files handled here, so they are not brought back in the same run.
+     */
+    private fun applyDeletionsLocked(folders: List<SyncFolder>, manual: Boolean): Set<String> {
+        val handled = HashSet<String>()
+        try { app.nyagro.device.RecycleBin.list(context) } catch (_: Exception) { } // also clears items older than 30 days
+        for (f in folders) {
+            if (!f.syncDeletes) continue
+            val root = File(f.path)
+            // A missing or unreadable folder (an SD card taken out, access removed) must never look like "everything deleted".
+            if (!root.isDirectory || root.listFiles() == null) continue
+            val mounted = try { android.os.Environment.getExternalStorageState(root) == android.os.Environment.MEDIA_MOUNTED } catch (_: Exception) { true }
+            if (!mounted) continue
+            val prefix = f.path + "/"
+            val mine = data.entries.filter { (p, e) -> e.hex.isNotEmpty() && p.startsWith(prefix) }
+            val cloudDeleted = ArrayList<String>()
+            val phoneDeleted = ArrayList<String>()
+            val forget = ArrayList<String>()
+            for ((path, e) in mine) {
+                val missing = !File(path).exists()
+                val status = host.cloudStatus(e.hex)
+                if (status == 3) continue
+                if (status == 0) {
+                    if (missing) phoneDeleted += path
+                } else if (missing) {
+                    forget += path
+                } else if (status == 1) {
+                    cloudDeleted += path
+                }
+            }
+            forget.forEach { data.entries.remove(it) }
+            val limit = maxOf(10, mine.size * 3 / 10)
+            if (!manual && (phoneDeleted.size > limit || cloudDeleted.size > limit)) {
+                guardNote = "Many files disappeared at once (${phoneDeleted.size + cloudDeleted.size}), so none were removed on the other side. Tap Sync now to confirm."
+                continue
+            }
+            for (path in phoneDeleted) {
+                val e = data.entries[path] ?: continue
+                try {
+                    host.replaceOld(e.hex)
+                    handled += e.hex
+                    data.entries.remove(path)
+                    runCloudTrashed++
+                } catch (_: Exception) {
+                }
+            }
+            for (path in cloudDeleted) {
+                val e = data.entries[path] ?: continue
+                val file = File(path)
+                handled += e.hex
+                val unchanged = file.isFile && file.length() == e.size && file.lastModified() == e.modified
+                if (unchanged) {
+                    if (host.binLocal(file)) {
+                        data.entries.remove(path)
+                        runPhoneBinned++
+                    }
+                } else {
+                    data.entries.remove(path) // edited since: keep it, and it is sent again as a new file
+                }
+            }
+        }
+        saveLocked()
+        return handled
+    }
+
     /** Cloud files in a linked cloud folder that this phone has never seen are saved into the matching phone folder. */
-    private fun queueDownloadsLocked(folders: List<SyncFolder>) {
+    private fun queueDownloadsLocked(folders: List<SyncFolder>, skip: Set<String>) {
         val wanted = folders.filter { it.twoWay }
         if (wanted.isEmpty()) return
-        val known = HashSet<String>()
+        val known = HashSet<String>(skip)
         for (e in data.entries.values) {
             if (e.hex.isNotEmpty()) known += e.hex
             if (e.prev.isNotEmpty()) known += e.prev
@@ -378,12 +466,17 @@ class SyncEngine(
     private fun finishIfIdleLocked() {
         if (active == 0 && queue.isEmpty() && running) {
             running = false
-            message = when {
-                runFailed > 0 -> message?.takeIf { it.startsWith("Not enough") } ?: "$runFailed files could not be synced. Tap Sync now to try again."
-                message == BLOCKED -> BLOCKED
-                runSent > 0 -> "Synced $runSent files."
-                else -> "Everything is up to date."
+            val parts = ArrayList<String>()
+            if (message == BLOCKED) {
+                parts += BLOCKED
+            } else {
+                if (runSent > 0) parts += "Synced $runSent files."
+                if (runCloudTrashed > 0) parts += "$runCloudTrashed moved to the cloud trash."
+                if (runPhoneBinned > 0) parts += "$runPhoneBinned moved to the phone Recycle bin."
+                if (runFailed > 0) parts += message?.takeIf { it.startsWith("Not enough") } ?: "$runFailed files could not be synced. Tap Sync now to try again."
+                guardNote?.let { parts += it }
             }
+            message = if (parts.isEmpty()) "Everything is up to date." else parts.joinToString(" ")
             saveLocked()
         }
     }

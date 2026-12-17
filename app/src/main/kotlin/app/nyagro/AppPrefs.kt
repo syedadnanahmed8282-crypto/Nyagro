@@ -63,6 +63,11 @@ class AppPrefs(context: Context) {
         get() = sp.getBoolean("wifi_only", false)
         set(v) = sp.edit().putBoolean("wifi_only", v).apply()
 
+    /** Folder sync checks the synced folders about every 30 minutes, even when the app is closed. */
+    var syncBackground: Boolean
+        get() = sp.getBoolean("sync_background", true)
+        set(v) = sp.edit().putBoolean("sync_background", v).apply()
+
     var chargingOnly: Boolean
         get() = sp.getBoolean("charging_only", false)
         set(v) = sp.edit().putBoolean("charging_only", v).apply()

@@ -27,6 +27,8 @@ private val privacyParts = listOf(
         "never your photos.",
     "Permissions" to "Files and media access shows and uploads what you choose. Notifications show transfer progress. " +
         "The battery setting is optional and only keeps transfers running.",
+    "Folder sync" to "Only the phone folders you choose are synced. If you allow it, Nyagro checks them about every 30 minutes, even when the app is closed, " +
+        "and sends new files encrypted to your private channel. You can turn this off on the Folder sync screen.",
     "People (faces)" to "Faces are found and grouped on this phone and never uploaded. \"Delete People data\" removes them.",
     "Recovery key" to "Only you hold it. Nyagro cannot recover your files if you lose both the key and your Telegram account.",
     "Deleting" to "Deleting a file removes its pieces from your channel. Uninstalling the app removes everything stored on this phone. " +

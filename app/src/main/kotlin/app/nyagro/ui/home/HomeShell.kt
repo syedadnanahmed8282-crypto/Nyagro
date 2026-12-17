@@ -95,6 +95,8 @@ fun HomeShell(
     syncEngine: app.nyagro.sync.SyncEngine? = null,
     onSyncNow: () -> Unit = {},
     onStopSync: () -> Unit = {},
+    syncBackground: Boolean = true,
+    onSyncBackground: (Boolean) -> Unit = {},
     onCheckRecoveryKey: suspend (String) -> String? = { "Not available." },
     cacheBytes: suspend () -> Long = { 0L },
     onClearCache: () -> Unit = {},
@@ -314,7 +316,7 @@ fun HomeShell(
                     }
                 }
                 "people" -> { if (peopleEngine != null) PeopleScreen(peopleEngine, onScanPeople, onStopPeople, openDevice) }
-                "sync" -> { if (syncEngine != null) SyncScreen(syncEngine, onSyncNow, onStopSync) }
+                "sync" -> { if (syncEngine != null) SyncScreen(syncEngine, onSyncNow, onStopSync, syncBackground, onSyncBackground) }
                 "transfers" -> TransfersTab(uploads, onDismissUpload, onRetryUpload, onCancelUpload, onPauseUpload)
                 "trash" -> TrashTab(trashed, trashInfo, onRestore, onDeleteForever, onEmptyTrash)
             }

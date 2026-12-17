@@ -60,7 +60,7 @@ import java.io.File
  * phone stays in the cloud, and a changed file is sent again with the old version going to the cloud trash.
  */
 @Composable
-fun SyncScreen(engine: SyncEngine, onSync: () -> Unit, onStop: () -> Unit) {
+fun SyncScreen(engine: SyncEngine, onSync: () -> Unit, onStop: () -> Unit, background: Boolean, onBackground: (Boolean) -> Unit) {
     val st by engine.state.collectAsState()
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { engine.load() }
@@ -81,7 +81,7 @@ fun SyncScreen(engine: SyncEngine, onSync: () -> Unit, onStop: () -> Unit) {
                     Text(
                         "Keep folders on this phone and in your private cloud the same. New and changed files go to the cloud, encrypted before they leave the phone. " +
                             "New files in the linked cloud folder are saved to the phone folder. A changed file is sent again and the old version goes to the cloud trash for 30 days. " +
-                            "Deleting files is not synced yet: a file deleted on one side stays on the other.",
+                            "Deleting is not synced unless you turn on Sync deletions for a folder. Then a file deleted on one side goes to the trash on the other side (cloud trash or the phone Recycle bin) for 30 days.",
                         color = NyagroColors.Muted, fontSize = 13.sp, lineHeight = 18.sp,
                     )
                     Spacer(Modifier.height(14.dp))
@@ -115,9 +115,25 @@ fun SyncScreen(engine: SyncEngine, onSync: () -> Unit, onStop: () -> Unit) {
                             GradientButton("Sync now", onClick = onSync, modifier = Modifier.fillMaxWidth(), enabled = st.folders.any { it.enabled })
                         }
                     }
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        Modifier.fillMaxWidth().raised(RoundedCornerShape(22.dp), 12.dp).padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Sync in the background", color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text(
+                                "About every 30 minutes, even when Nyagro is closed. Follows your Wi-Fi only and Charging settings. " +
+                                    "Some phones stop this unless you allow it in Settings > Keep transfers running.",
+                                color = NyagroColors.Muted, fontSize = 12.sp, lineHeight = 17.sp,
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        NSwitch(background, onBackground)
+                    }
                     Spacer(Modifier.height(16.dp))
                     st.folders.forEach { f ->
-                        FolderCard(f, onToggle = { on -> scope.launch { engine.setEnabled(f.id, on) } }, onTwoWay = { on -> scope.launch { engine.setTwoWay(f.id, on) } }, onRemove = { removing = f })
+                        FolderCard(f, onToggle = { on -> scope.launch { engine.setEnabled(f.id, on) } }, onTwoWay = { on -> scope.launch { engine.setTwoWay(f.id, on) } }, onDeletes = { on -> scope.launch { engine.setSyncDeletes(f.id, on) } }, onRemove = { removing = f })
                         Spacer(Modifier.height(10.dp))
                     }
                     GradientButton("Add a folder", onClick = { addError = null; adding = true }, modifier = Modifier.fillMaxWidth(), icon = IconKind.FolderPlus)
@@ -150,7 +166,7 @@ fun SyncScreen(engine: SyncEngine, onSync: () -> Unit, onStop: () -> Unit) {
 }
 
 @Composable
-private fun FolderCard(f: FolderInfo, onToggle: (Boolean) -> Unit, onTwoWay: (Boolean) -> Unit, onRemove: () -> Unit) {
+private fun FolderCard(f: FolderInfo, onToggle: (Boolean) -> Unit, onTwoWay: (Boolean) -> Unit, onDeletes: (Boolean) -> Unit, onRemove: () -> Unit) {
     Column(Modifier.fillMaxWidth().raised(RoundedCornerShape(22.dp), 12.dp).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -166,9 +182,17 @@ private fun FolderCard(f: FolderInfo, onToggle: (Boolean) -> Unit, onTwoWay: (Bo
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Bring new cloud files here", color = NyagroColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                Text("Off means upload only", color = NyagroColors.Muted, fontSize = 11.sp)
+                Text("Off: this folder only uploads", color = NyagroColors.Muted, fontSize = 11.sp)
             }
             NSwitch(f.twoWay, onTwoWay)
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Sync deletions", color = NyagroColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text("Off: deleting a file never removes the other copy", color = NyagroColors.Muted, fontSize = 11.sp)
+            }
+            NSwitch(f.syncDeletes, onDeletes)
         }
         Text(
             "Stop syncing", color = NyagroColors.Danger, fontWeight = FontWeight.Bold, fontSize = 13.sp,

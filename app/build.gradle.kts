@@ -112,5 +112,8 @@ dependencies {
     implementation("com.google.mlkit:face-detection:16.1.6")
     implementation("org.tensorflow:tensorflow-lite:2.14.0")
 
+    // Folder sync in the background: a periodic job that wakes the app to check the synced folders.
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
+
     testImplementation("junit:junit:4.13.2")
 }

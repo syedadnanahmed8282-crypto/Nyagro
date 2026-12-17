@@ -154,6 +154,8 @@ class MainActivity : ComponentActivity() {
                                     syncEngine = vm.sync(),
                                     onSyncNow = { vm.syncNow(true) },
                                     onStopSync = vm::stopSync,
+                                    syncBackground = vm.syncBackground,
+                                    onSyncBackground = vm::changeSyncBackground,
                                     onClosePlayer = vm::stopPlayback,
                                     onReadNote = vm::readNote,
                                     onSaveNote = vm::saveNote,
@@ -274,6 +276,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        vm.onAppForeground()
         val coldStart = stoppedAt == 0L
         if (vm.lockEnabled && !unlocking && (coldStart || SystemClock.elapsedRealtime() - stoppedAt > LOCK_AFTER_MS)) {
             lockedState.value = true

@@ -64,6 +64,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
@@ -158,6 +159,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         startTelegram()
+        // The background job may have started Telegram already, with no screen. Pick up where it is.
+        val running = td
+        if (running != null && _auth.value is AuthState.Ready) {
+            viewModelScope.launch { onTelegramReady(running) }
+        }
     }
 
     /** Back from the code or password step: close this Telegram session and start a fresh one at the phone step. */
@@ -633,6 +639,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val bootMs = System.currentTimeMillis()
     private var syncEngine: app.nyagro.sync.SyncEngine? = null
     private var syncAutoDone = false
+    private var screenAttached = false
 
     init {
         // Once the cloud is ready, folders that are set up for backup are checked for new files.
@@ -650,6 +657,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     }
                 }
+            }
+        }
+        // While the app is open, Folder sync also checks the folders every 10 minutes.
+        viewModelScope.launch {
+            while (true) {
+                delay(10 * 60_000L)
+                if (screenAttached && syncAutoDone) syncNow(false)
             }
         }
         clearPlayDir()
@@ -679,7 +693,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }.distinctUntilChanged().collect { state ->
                 if (state == null) {
                     TransferService.stop(app())
-                    if (screenIsGone) releaseSelf()
+                    if (screenIsGone && syncEngine?.state?.value?.running != true) releaseSelf()
                 } else {
                     TransferService.show(app(), state.first, state.second)
                 }
@@ -691,11 +705,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun screenBack() {
         screenIsGone = false
+        screenAttached = true
     }
 
     /** The screen was closed. Keep going only while a transfer still runs; release everything otherwise. */
     fun screenGone() {
         screenIsGone = true
+        screenAttached = false
         val busy = _uploads.value.any {
             it.status == UploadStatus.Queued || it.status == UploadStatus.Encrypting || it.status == UploadStatus.Uploading
         }
@@ -1357,8 +1373,100 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     .map { app.nyagro.sync.CloudFile(it.id, it.name, it.size, it.folder, it.createdAtMillis) }
             },
             download = { hex, dest, hook -> syncDownload(hex, dest, hook) },
+            cloudStatus = { hex ->
+                val list = _files.value
+                val item = list.firstOrNull { it.id == hex }
+                when {
+                    list.isEmpty() -> 3
+                    item == null -> 2
+                    item.inTrash() -> 1
+                    else -> 0
+                }
+            },
+            binLocal = { f ->
+                val ok = app.nyagro.device.RecycleBin.trash(app(), f.path)
+                if (ok) {
+                    try { android.media.MediaScannerConnection.scanFile(app(), arrayOf(f.path), null, null) } catch (_: Exception) { }
+                }
+                ok
+            },
         ),
-    ).also { syncEngine = it }
+    ).also { syncEngine = it; watchSync(it) }
+
+    /** Keeps the background schedule in step with whether any folder is set up. Only while the app is on screen. */
+    private fun watchSync(e: app.nyagro.sync.SyncEngine) {
+        viewModelScope.launch {
+            e.state.map { st -> if (!st.loaded) -1 else if (st.folders.any { it.enabled }) 1 else 0 }
+                .distinctUntilChanged()
+                .collect { if (it >= 0 && screenAttached) rescheduleSync(false) }
+        }
+    }
+
+    private fun rescheduleSync(replace: Boolean) {
+        try {
+            val st = sync().state.value
+            if (!st.loaded) return
+            app.nyagro.sync.SyncScheduler.update(app(), syncBackground && st.folders.any { it.enabled }, wifiOnly, chargingOnly, replace)
+        } catch (_: Exception) {
+        }
+    }
+
+    var syncBackground by mutableStateOf(prefs.syncBackground)
+        private set
+
+    fun changeSyncBackground(on: Boolean) {
+        prefs.syncBackground = on
+        syncBackground = on
+        rescheduleSync(true)
+    }
+
+    /** The app came back to the screen: check the synced folders now. */
+    fun onAppForeground() {
+        if (syncAutoDone) syncNow(false)
+    }
+
+    /**
+     * Used by the background job, with no screen: brings Telegram and the storage channel up, then lets Folder sync run.
+     * Gives up quietly when the app is not set up or Telegram is signed out; opening the app fixes that.
+     */
+    suspend fun backgroundSync(maxMs: Long) {
+        if (!screenAttached) screenIsGone = true
+        if (!prefs.onboardingDone || !prefs.recoveryConfirmed || prefs.storageChatId == 0L) return
+        val engine = sync()
+        engine.load()
+        if (!engine.hasEnabledFolders() || !syncBackground) return
+        withTimeoutOrNull(maxMs) {
+            if (td == null) startTelegram()
+            val auth = _auth.first {
+                it is AuthState.Ready || it is AuthState.PhoneNeeded || it is AuthState.CodeNeeded || it is AuthState.PasswordNeeded ||
+                    it is AuthState.MissingApiKeys || it is AuthState.Unsupported || it is AuthState.Closed
+            }
+            if (auth !is AuthState.Ready) return@withTimeoutOrNull
+            withContext(Dispatchers.IO) {
+                try { refreshFilesNow() } catch (_: Exception) { }
+            }
+            if (_channel.value != ChannelState.Ready) {
+                setupChannel()
+                val ch = _channel.first { it == ChannelState.Ready || it is ChannelState.Failed }
+                if (ch != ChannelState.Ready) return@withTimeoutOrNull
+            }
+            engine.syncNow(false)
+            engine.state.first { !it.running }
+        }
+    }
+
+    /** The background job ended. Release keys and Telegram once nothing is running, unless the app came on screen meanwhile. */
+    fun backgroundDone() {
+        viewModelScope.launch {
+            val engine = sync()
+            engine.state.first { !it.running }
+            delay(2_000)
+            while (_uploads.value.any { it.status == UploadStatus.Queued || it.status == UploadStatus.Encrypting || it.status == UploadStatus.Uploading }) {
+                delay(2_000)
+            }
+            if (!screenAttached) releaseSelf()
+        }
+    }
 
     /**
      * Saves one cloud file into a phone folder for Folder sync. It is written to a hidden temporary file next to the
@@ -1477,6 +1585,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun changeWifiOnly(on: Boolean) {
         prefs.wifiOnly = on
         wifiOnly = on
+        rescheduleSync(true)
     }
 
     var chargingOnly by mutableStateOf(prefs.chargingOnly)
@@ -1485,6 +1594,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun changeChargingOnly(on: Boolean) {
         prefs.chargingOnly = on
         chargingOnly = on
+        rescheduleSync(true)
     }
 
     /** Why a transfer must wait right now, or null when it may go ahead. */
