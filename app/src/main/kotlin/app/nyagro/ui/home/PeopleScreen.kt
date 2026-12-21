@@ -76,8 +76,11 @@ fun PeopleScreen(
     onScan: (List<PhoneFile>) -> Unit,
     onStop: () -> Unit,
     onOpenDevice: (List<DevMedia>, DevMedia) -> Unit,
+    hidden: Set<Int> = emptySet(),
+    onHide: (Int) -> Unit = {},
 ) {
-    val st by engine.state.collectAsState()
+    val full by engine.state.collectAsState()
+    val st = remember(full, hidden) { full.copy(people = full.people.filter { it.id !in hidden }) }
     LaunchedEffect(Unit) { engine.load() }
     var selected by remember { mutableStateOf<Int?>(null) }
     BackHandler(enabled = selected != null) { selected = null }
@@ -87,7 +90,7 @@ fun PeopleScreen(
             val sel = selected
             val person = st.people.firstOrNull { it.id == sel }
             if (person != null) {
-                PersonDetail(engine, person, st.people, onOpenDevice, onBack = { selected = null }, onMerged = { selected = it })
+                PersonDetail(engine, person, st.people, onOpenDevice, onBack = { selected = null }, onMerged = { selected = it }, onHide = { onHide(person.id); selected = null })
             } else {
                 Overview(engine, st, photos, onScan, onStop, onOpen = { selected = it })
             }
@@ -211,6 +214,7 @@ private fun PersonDetail(
     onOpenDevice: (List<DevMedia>, DevMedia) -> Unit,
     onBack: () -> Unit,
     onMerged: (Int) -> Unit,
+    onHide: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -233,6 +237,10 @@ private fun PersonDetail(
             Text(
                 "Add a name", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp,
                 modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(NyagroColors.Sky600).clickable { rename = true }.padding(horizontal = 16.dp, vertical = 9.dp),
+            )
+            Text(
+                "Hide", color = NyagroColors.Sky600, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(NyagroColors.Sky100).clickable { onHide() }.padding(horizontal = 16.dp, vertical = 9.dp),
             )
             if (all.size > 1) {
                 Text(

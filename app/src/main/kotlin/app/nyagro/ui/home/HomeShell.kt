@@ -140,9 +140,10 @@ fun HomeShell(
     starred: Set<String>,
     onToggleStar: (String) -> Unit,
     onFullscreen: (String, String, Long, Float) -> Unit,
+    prefsUi: PrefsUi = PrefsUi(),
 ) {
     val trashed = remember(files) { files.filter { it.inTrash() } }
-    val everything = remember(files) { files.filter { !it.inTrash() } }
+    val everything = remember(files, prefsUi.hiddenIds) { files.filter { !it.inTrash() && it.id !in prefsUi.hiddenIds } }
     val files = remember(everything) { everything.filter { !it.inVault() } }
     var pendingDownload by remember { mutableStateOf<List<String>>(emptyList()) }
     var noLock by remember { mutableStateOf(false) }
@@ -251,6 +252,8 @@ fun HomeShell(
                         startStarred = cloudStarred,
                         onOpenGallery = { overlay = "gallery" },
                         onMoveToVault = { if (vaultAvailable) onMoveToVault(it) else noLock = true },
+                        onSaveDirect = prefsUi.onSaveDirect,
+                        onHide = prefsUi.onHideFile,
                     )
                     Tab.Search -> SearchTab(files = files, loadThumb = loadThumb, onOpenFile = openFile)
                     Tab.Tools -> ToolsHomeTab(
@@ -272,6 +275,7 @@ fun HomeShell(
         Overlay(onBack = { overlay = "" }) {
             when (overlay) {
                 "settings" -> SettingsTab(
+                    prefsUi = prefsUi,
                     accountName = accountName,
                     avatar = avatar,
                     channel = channel,
@@ -310,14 +314,14 @@ fun HomeShell(
                             } else {
                                 GalleryTab(
                                     files, loadThumb, onOpenImage, onPlay, onDelete,
-                                    onDownload = { pendingDownload = it; treePicker.launch(null) },
+                                    onDownload = { list -> if (!prefsUi.onSaveDirect(list)) { pendingDownload = list; treePicker.launch(null) } },
                                     onLock = { if (vaultAvailable) onMoveToVault(it) else noLock = true },
                                 )
                             }
                         }
                     }
                 }
-                "people" -> { if (peopleEngine != null) PeopleScreen(peopleEngine, onScanPeople, onStopPeople, openDevice) }
+                "people" -> { if (peopleEngine != null) PeopleScreen(peopleEngine, onScanPeople, onStopPeople, openDevice, prefsUi.hiddenPeople, prefsUi.onHidePerson) }
                 "sync" -> { if (syncEngine != null) SyncScreen(syncEngine, onSyncNow, onStopSync, syncBackground, onSyncBackground) }
                 "transfers" -> TransfersTab(uploads, onDismissUpload, onRetryUpload, onCancelUpload, onPauseUpload)
                 "trash" -> TrashTab(trashed, trashInfo, onRestore, onDeleteForever, onEmptyTrash)
@@ -362,7 +366,7 @@ fun HomeShell(
             onClose = onCloseViewer,
             starred = (viewer as? ViewerState.Ready)?.hex?.let { it in starred } ?: false,
             onToggleStar = { (viewer as? ViewerState.Ready)?.hex?.let(onToggleStar) },
-            onDownload = { hex -> savingOne = hex; oneSaver.launch(viewer.name) },
+            onDownload = { hex -> if (!prefsUi.onSaveDirect(listOf(hex))) { savingOne = hex; oneSaver.launch(viewer.name) } },
             onDelete = onDelete,
         )
     }
@@ -463,7 +467,7 @@ private fun NavPill(current: Tab, onSelect: (Tab) -> Unit) {
                         NIcon(t.icon, tint, Modifier.size(if (selected) 22.dp else 24.dp))
                         if (selected) {
                             Spacer(Modifier.width(5.dp))
-                            Text(t.label, color = tint, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                            Text(app.nyagro.ui.components.Lang.t(t.label), color = tint, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, softWrap = false)
                         }
                     }
                 }

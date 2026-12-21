@@ -348,7 +348,7 @@ fun IconChip(kind: IconKind, fg: Color, bg: Color, size: Dp = 44.dp, iconSize: D
 @Composable
 fun ScreenTitle(text: String, trailing: @Composable RowScope.() -> Unit = {}) {
     Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, style = MaterialTheme.typography.headlineLarge, color = NyagroColors.Ink, modifier = Modifier.weight(1f))
+        Text(Lang.t(text), style = MaterialTheme.typography.headlineLarge, color = NyagroColors.Ink, modifier = Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = trailing)
     }
 }
@@ -388,7 +388,7 @@ fun GradientButton(text: String, onClick: () -> Unit, modifier: Modifier = Modif
             NIcon(icon, Color.White, Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Text(Lang.t(text), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
     }
 }
 
@@ -411,7 +411,7 @@ fun OutlineButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
             NIcon(icon, tint, Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, color = tint, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Text(Lang.t(text), color = tint, fontWeight = FontWeight.Bold, fontSize = 15.sp)
     }
 }
 
@@ -420,7 +420,7 @@ fun OutlineButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
 fun PillChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     Text(
-        label,
+        Lang.t(label),
         color = if (selected) NyagroColors.Sky600 else NyagroColors.Muted,
         fontWeight = FontWeight.Bold,
         fontSize = 13.sp,
@@ -436,7 +436,7 @@ fun PillChip(label: String, selected: Boolean, onClick: () -> Unit) {
 @Composable
 fun SectionLabel(text: String) {
     Text(
-        text.uppercase(),
+        Lang.t(text).uppercase(),
         style = MaterialTheme.typography.labelSmall,
         color = NyagroColors.Muted,
         modifier = Modifier.padding(top = 18.dp, bottom = 8.dp, start = 2.dp),

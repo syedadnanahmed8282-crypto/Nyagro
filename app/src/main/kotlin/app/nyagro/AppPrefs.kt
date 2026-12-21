@@ -95,6 +95,26 @@ class AppPrefs(context: Context) {
         set(v) = sp.edit().putBoolean("charging_only", v).apply()
 
     /** Starred files, by id. Kept on this phone only. */
+    var saveTarget: String
+        get() = sp.getString("saveTarget", "internal") ?: "internal"
+        set(v) = sp.edit().putString("saveTarget", v).apply()
+
+    var language: String
+        get() = sp.getString("language", "en") ?: "en"
+        set(v) = sp.edit().putString("language", v).apply()
+
+    var hiddenFiles: Set<String>
+        get() = sp.getStringSet("hiddenFiles", emptySet())?.toSet() ?: emptySet()
+        set(v) = sp.edit().putStringSet("hiddenFiles", v).apply()
+
+    var hiddenPeople: Set<String>
+        get() = sp.getStringSet("hiddenPeople", emptySet())?.toSet() ?: emptySet()
+        set(v) = sp.edit().putStringSet("hiddenPeople", v).apply()
+
+    var vaultBiometric: Boolean
+        get() = sp.getBoolean("vaultBiometric", false)
+        set(v) = sp.edit().putBoolean("vaultBiometric", v).apply()
+
     var starred: Set<String>
         get() = sp.getStringSet("starred", emptySet())?.toSet() ?: emptySet()
         set(v) = sp.edit().putStringSet("starred", v).apply()

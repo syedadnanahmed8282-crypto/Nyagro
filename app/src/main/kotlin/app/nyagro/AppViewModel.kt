@@ -55,6 +55,7 @@ import android.graphics.BitmapFactory
 import java.io.ByteArrayOutputStream
 import app.nyagro.telegram.Restorer
 import app.nyagro.storage.ByteFormat
+import app.nyagro.device.PhoneAccess
 import app.nyagro.ui.restore.RestoreState
 import app.nyagro.transfer.Downloader
 import app.nyagro.transfer.Phase
@@ -1717,6 +1718,66 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         starred = now
     }
 
+    // ---- language ----
+
+    var language by mutableStateOf(prefs.language.also { app.nyagro.ui.components.Lang.bengali = it == "bn" })
+        private set
+
+    fun changeLanguage(code: String) {
+        prefs.language = code
+        language = code
+        app.nyagro.ui.components.Lang.bengali = code == "bn"
+    }
+
+    // ---- hide: keep a file or a person out of the lists ----
+
+    var hiddenFiles by mutableStateOf(prefs.hiddenFiles)
+        private set
+    var hiddenPeople by mutableStateOf(prefs.hiddenPeople.mapNotNull { it.toIntOrNull() }.toSet())
+        private set
+
+    fun hideFile(hex: String) {
+        val now = hiddenFiles + hex
+        prefs.hiddenFiles = now
+        hiddenFiles = now
+    }
+
+    fun showFile(hex: String) {
+        val now = hiddenFiles - hex
+        prefs.hiddenFiles = now
+        hiddenFiles = now
+    }
+
+    fun hidePerson(id: Int) {
+        val now = hiddenPeople + id
+        prefs.hiddenPeople = now.map { it.toString() }.toSet()
+        hiddenPeople = now
+    }
+
+    fun showAllPeople() {
+        prefs.hiddenPeople = emptySet()
+        hiddenPeople = emptySet()
+    }
+
+    // ---- fingerprint for the private vault ----
+
+    var vaultBiometric by mutableStateOf(prefs.vaultBiometric)
+        private set
+
+    fun changeVaultBiometric(on: Boolean) {
+        prefs.vaultBiometric = on
+        vaultBiometric = on
+    }
+
+    /** The fingerprint check already passed in the UI: open the vault the same way a right PIN does. */
+    fun unlockVaultWithFingerprint() {
+        if (!vaultBiometric || prefs.vaultType.isEmpty()) return
+        prefs.vaultFails = 0
+        prefs.vaultLockUntil = 0L
+        vaultPrompt = VaultPrompt.None
+        changeVault(true)
+    }
+
     var vaultOpen by mutableStateOf(false)
         private set
 
@@ -1863,39 +1924,174 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun saveFile(hex: String, dest: Uri) {
+        val cr = app().contentResolver
+        runSave(
+            hex,
+            open = { cr.openOutputStream(dest, "w") },
+            undo = { try { DocumentsContract.deleteDocument(cr, dest) } catch (_: Exception) {} },
+        )
+    }
+
+    /**
+     * One save, whatever the target is. [open] gives the stream to write into, [undo] removes a half-written file.
+     * [onFail] runs with the error before the failure is shown, and may return true to say it took care of the message.
+     */
+    private fun runSave(
+        hex: String,
+        open: () -> java.io.OutputStream?,
+        undo: () -> Unit,
+        onFail: (Exception) -> Boolean = { false },
+        onSaved: () -> Unit = {},
+    ) {
         val id = UUID.randomUUID().toString()
         val item = _files.value.firstOrNull { it.id == hex }
         _uploads.update { it + UploadItem(id, item?.name ?: "file", item?.size ?: 0, 0, UploadStatus.Queued, download = true) }
         viewModelScope.launch {
             uploadMutex.withLock {
-                val cr = app().contentResolver
                 try {
                     transferBlocked()?.let { throw IOException(it) }
                     val client = td ?: throw IllegalStateException("Not connected to Telegram.")
                     val k = sessionKeys()
                     val manifest = withContext(Dispatchers.IO) { manifestStore().load(hex, k) }
                     update(id) { it.copy(totalBytes = manifest.plainSize, status = UploadStatus.Uploading) }
-                    val out = cr.openOutputStream(dest, "w") ?: throw IOException("Cannot write to that location.")
+                    val out = open() ?: throw IOException("Cannot write to that location.")
                     out.buffered(1 shl 16).use { sink ->
                         Downloader(client, k, prefs.storageChatId).download(manifest, sink) { done ->
                             update(id) { it.copy(doneBytes = done) }
                         }
                     }
                     update(id) { it.copy(doneBytes = it.totalBytes, status = UploadStatus.Done) }
+                    onSaved()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     // Never leave a half-written or unverified file behind.
-                    try { DocumentsContract.deleteDocument(cr, dest) } catch (_: Exception) {}
+                    undo()
+                    val handled = onFail(e)
                     val note = when (e) {
                         is TdException -> ErrorText.friendly(e.code, e.message ?: "")
                         is app.nyagro.crypto.CryptoException -> "The file could not be verified, so it was not saved."
                         else -> e.message ?: "Save failed."
                     }
-                    update(id) { it.copy(status = UploadStatus.Failed, note = note) }
+                    if (handled) {
+                        _uploads.update { list -> list.filterNot { it.id == id } }
+                    } else {
+                        update(id) { it.copy(status = UploadStatus.Failed, note = note) }
+                    }
                 }
             }
         }
+    }
+
+    // ---- save downloads to: internal storage or SD card ----
+
+    /** "internal" or "sd". */
+    var saveTarget by mutableStateOf(prefs.saveTarget)
+        private set
+
+    fun changeSaveTarget(target: String) {
+        prefs.saveTarget = target
+        saveTarget = target
+    }
+
+    /** A message about a save that could not go where the person chose, with a way out. */
+    data class SaveProblem(val hexes: List<String>, val title: String, val message: String, val canUseInternal: Boolean)
+
+    var saveProblem by mutableStateOf<SaveProblem?>(null)
+        private set
+
+    fun dismissSaveProblem() {
+        saveProblem = null
+    }
+
+    fun saveProblemUseInternal() {
+        val p = saveProblem ?: return
+        saveProblem = null
+        saveDirect(p.hexes, forceInternal = true)
+    }
+
+    private fun downloadsDir(sd: Boolean): File? {
+        val base = if (sd) PhoneAccess.removableRoots(app()).firstOrNull()?.let { File(it, "Download") }
+        else android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+        return base?.let { File(it, "Nyagro") }
+    }
+
+    private fun uniqueFile(dir: File, name: String): File {
+        val clean = name.replace('/', '_').replace('\\', '_').ifBlank { "file" }
+        var f = File(dir, clean)
+        if (!f.exists()) return f
+        val dot = clean.lastIndexOf('.')
+        val stem = if (dot > 0) clean.substring(0, dot) else clean
+        val ext = if (dot > 0) clean.substring(dot) else ""
+        var n = 1
+        while (f.exists() && n < 1000) {
+            f = File(dir, "$stem ($n)$ext")
+            n++
+        }
+        return f
+    }
+
+    /**
+     * Saves straight into the Nyagro folder of Downloads, on the phone or on the SD card, with no picker.
+     * Returns false when that is not possible here (Android 10, or no storage permission yet), and the caller
+     * then uses the system picker as before.
+     */
+    fun saveDirect(hexes: List<String>, forceInternal: Boolean = false): Boolean {
+        if (android.os.Build.VERSION.SDK_INT == 29 || !PhoneAccess.granted(app())) return false
+        val wantSd = saveTarget == "sd" && !forceInternal
+        val items = hexes.mapNotNull { h -> _files.value.firstOrNull { it.id == h } }
+        if (items.isEmpty()) return true
+        val dir = downloadsDir(wantSd)
+        if (wantSd && dir == null) {
+            saveProblem = SaveProblem(hexes, "Could not save to SD card", "No SD card was found. You can save this file to internal storage instead.", true)
+            return true
+        }
+        if (dir == null) return false
+        val need = items.sumOf { it.size }
+        val free = try {
+            (if (dir.exists()) dir else dir.parentFile ?: dir).let { var d: File? = it; while (d != null && !d.exists()) d = d.parentFile; d?.usableSpace ?: 0L }
+        } catch (_: Exception) {
+            Long.MAX_VALUE
+        }
+        if (free < need) {
+            saveProblem = SaveProblem(
+                hexes,
+                if (wantSd) "Not enough space on SD card" else "Not enough space on this phone",
+                "This file needs ${ByteFormat.size(need)} and there is ${ByteFormat.size(free)} free. Choose another place or free up space.",
+                wantSd,
+            )
+            return true
+        }
+        val made = try { dir.isDirectory || dir.mkdirs() } catch (_: Exception) { false }
+        if (!made || !dir.canWrite()) {
+            if (wantSd) {
+                saveProblem = SaveProblem(hexes, "Could not save to SD card", "Android 9 and below can block writing to an SD card. You can save this file to internal storage instead.", true)
+                return true
+            }
+            return false
+        }
+        items.forEach { item ->
+            val target = uniqueFile(dir, item.name)
+            runSave(
+                item.id,
+                open = { java.io.FileOutputStream(target) },
+                undo = { try { target.delete() } catch (_: Exception) {} },
+                onFail = { e ->
+                    if (wantSd && e is IOException && transferBlocked() == null) {
+                        saveProblem = SaveProblem(listOf(item.id), "Could not save to SD card", "Android 9 and below can block writing to an SD card. You can save this file to internal storage instead.", true)
+                        true
+                    } else {
+                        false
+                    }
+                },
+                onSaved = {
+                    try {
+                        android.media.MediaScannerConnection.scanFile(app(), arrayOf(target.path), null, null)
+                    } catch (_: Exception) {}
+                },
+            )
+        }
+        return true
     }
 
     // ---- cloud trash ----

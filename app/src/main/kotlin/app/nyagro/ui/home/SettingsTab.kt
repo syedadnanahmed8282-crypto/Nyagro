@@ -86,7 +86,11 @@ fun SettingsTab(
     chargingOnly: Boolean,
     onChargingChange: (Boolean) -> Unit,
     appLock: app.nyagro.security.AppLockSettings = app.nyagro.security.AppLockSettings(),
+    prefsUi: PrefsUi = PrefsUi(),
 ) {
+    var showSaveTo by remember { mutableStateOf(false) }
+    var showLanguage by remember { mutableStateOf(false) }
+    var showHidden by remember { mutableStateOf(false) }
     var showAutoLock by remember { mutableStateOf(false) }
     var confirmNew by remember { mutableStateOf(false) }
     var confirmKey by remember { mutableStateOf(false) }
@@ -151,6 +155,8 @@ fun SettingsTab(
         SectionLabel("Appearance")
         Group {
             SettingRow(IconKind.Image, "Theme", "Nyagro has one light theme for now", "Light", enabled = false) { }
+            Divider()
+            SettingRow(IconKind.Captions, "Language", "Choose the language of the app", if (prefsUi.language == "bn") "বাংলা" else "English", enabled = true) { showLanguage = true }
         }
 
         SectionLabel("Security")
@@ -179,6 +185,10 @@ fun SettingsTab(
             Divider()
             SettingRow(IconKind.Lock, "Private vault", "Hidden files behind your own PIN or password", if (vaultOpen) "Unlocked" else if (vaultConfigured) "Locked" else "Not set", enabled = true) { onToggleVault() }
             Divider()
+            if (vaultConfigured && prefsUi.vaultFingerprintAvailable) {
+                SwitchRow(IconKind.Shield, "Fingerprint for vault", "Open the vault with your fingerprint or the PIN", prefsUi.vaultFingerprintOn, prefsUi.onVaultFingerprint, true)
+                Divider()
+            }
             if (vaultOpen) {
                 SettingRow(IconKind.Key, "Change vault lock", "Choose a new PIN or password", "Change", enabled = true) { onChangeVaultLock() }
                 Divider()
@@ -221,6 +231,16 @@ fun SettingsTab(
                 },
                 enabled = false,
             ) { }
+            Divider()
+            SettingRow(
+                IconKind.Download, "Save downloads to", "Where files you save from the cloud go",
+                if (prefsUi.saveTarget == "sd") "SD card" else "Internal", enabled = true,
+            ) { showSaveTo = true }
+            Divider()
+            SettingRow(
+                IconKind.Lock, "Hidden items", "Files and people you hid",
+                (prefsUi.hiddenFiles.size + prefsUi.hiddenPeople.size).let { if (it == 0) "None" else "$it" }, enabled = true,
+            ) { showHidden = true }
             Divider()
             SettingRow(
                 IconKind.Trash, "Clear cache", "Temporary copies and saved previews. Your files stay safe.",
@@ -274,6 +294,12 @@ fun SettingsTab(
         Spacer(Modifier.height(16.dp))
     }
 
+    if (showSaveTo) SaveToDialog(prefsUi.saveTarget, { prefsUi.onSaveTarget(it); showSaveTo = false }, { showSaveTo = false })
+    if (showLanguage) LanguageDialog(prefsUi.language, { prefsUi.onLanguage(it); showLanguage = false }, { showLanguage = false })
+    if (showHidden) HiddenItemsDialog(
+        prefsUi.hiddenFiles, prefsUi.hiddenPeople.size,
+        onShowFile = prefsUi.onShowFile, onShowPeople = prefsUi.onShowAllPeople, onDismiss = { showHidden = false },
+    )
     if (showAutoLock) {
         AlertDialog(
             onDismissRequest = { showAutoLock = false },
@@ -407,11 +433,11 @@ private fun SettingRow(icon: IconKind, label: String, hint: String, value: Strin
         Puck(icon)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(label, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            Text(hint, color = NyagroColors.Muted, fontSize = 12.sp)
+            Text(app.nyagro.ui.components.Lang.t(label), color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text(app.nyagro.ui.components.Lang.t(hint), color = NyagroColors.Muted, fontSize = 12.sp)
         }
         Spacer(Modifier.width(8.dp))
-        Text(value, color = if (enabled) NyagroColors.Sky600 else NyagroColors.Muted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        Text(app.nyagro.ui.components.Lang.t(value), color = if (enabled) NyagroColors.Sky600 else NyagroColors.Muted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         if (enabled) NIcon(IconKind.Chevron, NyagroColors.NavInactive, Modifier.size(18.dp))
     }
 }
@@ -430,8 +456,8 @@ private fun SwitchRow(icon: IconKind, label: String, hint: String, on: Boolean, 
         Puck(icon)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(label, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            Text(hint, color = NyagroColors.Muted, fontSize = 12.sp)
+            Text(app.nyagro.ui.components.Lang.t(label), color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text(app.nyagro.ui.components.Lang.t(hint), color = NyagroColors.Muted, fontSize = 12.sp)
         }
         NSwitch(on, onChange, enabled = enabled)
     }

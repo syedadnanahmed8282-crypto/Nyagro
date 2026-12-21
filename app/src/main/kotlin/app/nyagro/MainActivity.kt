@@ -145,6 +145,24 @@ class MainActivity : ComponentActivity() {
                                         onBiometric = { on -> if (on) askFingerprint { vm.changeBiometric(true) } else vm.changeBiometric(false) },
                                         onPinFlow = vm::startPinFlow,
                                     ),
+                                    prefsUi = app.nyagro.ui.home.PrefsUi(
+                                        saveTarget = vm.saveTarget,
+                                        onSaveTarget = vm::changeSaveTarget,
+                                        language = vm.language,
+                                        onLanguage = vm::changeLanguage,
+                                        hiddenIds = vm.hiddenFiles,
+                                        hiddenFiles = files.filter { it.id in vm.hiddenFiles },
+                                        onHideFile = vm::hideFile,
+                                        onShowFile = vm::showFile,
+                                        hiddenPeople = vm.hiddenPeople,
+                                        onHidePerson = vm::hidePerson,
+                                        onShowAllPeople = vm::showAllPeople,
+                                        onSaveDirect = { vm.saveDirect(it) },
+                                        vaultConfigured = vm.vaultConfigured,
+                                        vaultFingerprintOn = vm.vaultBiometric,
+                                        vaultFingerprintAvailable = android.os.Build.VERSION.SDK_INT >= 28,
+                                        onVaultFingerprint = { on -> if (on) askFingerprint { vm.changeVaultBiometric(true) } else vm.changeVaultBiometric(false) },
+                                    ),
                                     loadThumb = vm::loadThumb,
                                     onLockChange = { on -> lockedState.value = false; vm.changeLock(on) },
                                     onCreateFolder = vm::createFolder,
@@ -222,7 +240,18 @@ class MainActivity : ComponentActivity() {
                                     onForgot = vm::vaultForgot,
                                     onVerifyKey = vm::resetVaultLockWithKey,
                                     onDismiss = vm::dismissVaultPrompt,
+                                    fingerprint = vm.vaultBiometric && android.os.Build.VERSION.SDK_INT >= 28,
+                                    onFingerprint = { askFingerprint { vm.unlockVaultWithFingerprint() } },
                                 )
+                                vm.saveProblem?.let { p ->
+                                    app.nyagro.ui.home.SaveProblemDialog(
+                                        title = p.title,
+                                        message = p.message,
+                                        canUseInternal = p.canUseInternal,
+                                        onInternal = vm::saveProblemUseInternal,
+                                        onDismiss = vm::dismissSaveProblem,
+                                    )
+                                }
                             }
                         }
                     }

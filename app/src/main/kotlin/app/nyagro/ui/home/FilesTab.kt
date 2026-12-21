@@ -145,6 +145,8 @@ fun FilesTab(
     startStarred: Boolean = false,
     onOpenGallery: () -> Unit = {},
     onMoveToVault: (List<String>) -> Unit = {},
+    onSaveDirect: (List<String>) -> Boolean = { false },
+    onHide: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     var path by remember { mutableStateOf(startPath) }
@@ -389,11 +391,12 @@ fun FilesTab(
             canOpen = openable,
             onDismiss = { sheet = null },
             onOpen = { sheet = null; if (f.mime.startsWith("image/")) onOpenImage(f.id) else onPlay(f.id) },
-            onSave = { sheet = null; saving = f.id; saver.launch(f.name) },
+            onSave = { sheet = null; if (!onSaveDirect(listOf(f.id))) { saving = f.id; saver.launch(f.name) } },
             onMove = { sheet = null; moving = f },
             onRename = { sheet = null; renaming = f },
             onStar = { sheet = null; onToggleStar(f.id) },
             onVault = { sheet = null; onMoveToVault(listOf(f.id)) },
+            onHide = { sheet = null; onHide(f.id) },
             onProps = { sheet = null; details = f },
             onDelete = { sheet = null; deleting = f },
         )
@@ -411,7 +414,7 @@ fun FilesTab(
                 f.mime.startsWith("video/") || f.mime.startsWith("audio/") -> ({ details = null; onPlay(f.id) })
                 else -> null
             },
-            onSave = { details = null; saving = f.id; saver.launch(f.name) },
+            onSave = { details = null; if (!onSaveDirect(listOf(f.id))) { saving = f.id; saver.launch(f.name) } },
             onMove = { details = null; moving = f },
             onRename = { details = null; renaming = f },
             onDelete = { details = null; deleting = f },
@@ -673,6 +676,7 @@ private fun FileActionSheet(
     onRename: () -> Unit,
     onStar: () -> Unit,
     onVault: () -> Unit,
+    onHide: () -> Unit,
     onProps: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -709,6 +713,7 @@ private fun FileActionSheet(
                 SheetRow(IconKind.Note, "Rename", false, onRename)
                 SheetRow(if (starred) IconKind.StarFill else IconKind.Star, if (starred) "Remove from Starred" else "Add to Starred", false, onStar)
                 if (canVault) SheetRow(IconKind.Lock, "Move to private vault", false, onVault)
+                SheetRow(IconKind.Shield, "Hide", false, onHide)
                 SheetRow(IconKind.List, "Properties", false, onProps)
                 SheetRow(IconKind.Trash, "Move to Trash", true, onDelete)
             }
@@ -729,7 +734,7 @@ private fun SheetRow(icon: IconKind, label: String, danger: Boolean, onClick: ()
             contentAlignment = Alignment.Center,
         ) { NIcon(icon, tint, Modifier.size(19.dp)) }
         Spacer(Modifier.width(14.dp))
-        Text(label, color = if (danger) NyagroColors.Danger else NyagroColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        Text(app.nyagro.ui.components.Lang.t(label), color = if (danger) NyagroColors.Danger else NyagroColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
     }
 }
 

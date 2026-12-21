@@ -48,11 +48,13 @@ fun VaultLockDialogs(
     onForgot: () -> Unit,
     onVerifyKey: suspend (String) -> String?,
     onDismiss: () -> Unit,
+    fingerprint: Boolean = false,
+    onFingerprint: () -> Unit = {},
 ) {
     when (prompt) {
         VaultPrompt.None -> Unit
         is VaultPrompt.Setup -> SetupDialog(prompt, onSave, onDismiss)
-        VaultPrompt.Unlock -> UnlockDialog(lockType, onUnlock, onForgot, onDismiss)
+        VaultPrompt.Unlock -> UnlockDialog(lockType, onUnlock, onForgot, onDismiss, fingerprint, onFingerprint)
         VaultPrompt.Forgot -> ForgotDialog(onVerifyKey, onDismiss)
     }
 }
@@ -123,7 +125,16 @@ private fun SetupDialog(prompt: VaultPrompt.Setup, onSave: suspend (String, Stri
 }
 
 @Composable
-private fun UnlockDialog(lockType: String, onUnlock: suspend (String) -> String?, onForgot: () -> Unit, onDismiss: () -> Unit) {
+private fun UnlockDialog(
+    lockType: String,
+    onUnlock: suspend (String) -> String?,
+    onForgot: () -> Unit,
+    onDismiss: () -> Unit,
+    fingerprint: Boolean,
+    onFingerprint: () -> Unit,
+) {
+    // Ask for the fingerprint once, as the window opens. The PIN stays below for when it does not work.
+    androidx.compose.runtime.LaunchedEffect(fingerprint) { if (fingerprint) onFingerprint() }
     var secret by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -141,6 +152,12 @@ private fun UnlockDialog(lockType: String, onUnlock: suspend (String) -> String?
                     keyboardOptions = KeyboardOptions(keyboardType = if (pin) KeyboardType.NumberPassword else KeyboardType.Password), shape = NyagroFieldShape, colors = nyagroFieldColors(),
                 )
                 error?.let { Text(it, color = NyagroColors.Danger, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
+                if (fingerprint) {
+                    Text(
+                        "Use fingerprint", color = NyagroColors.Sky600, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                        modifier = Modifier.padding(top = 12.dp).clip(RoundedCornerShape(8.dp)).clickable { onFingerprint() }.padding(vertical = 4.dp),
+                    )
+                }
                 Text(
                     if (pin) "Forgot PIN?" else "Forgot password?", color = NyagroColors.Sky600, fontWeight = FontWeight.Bold, fontSize = 13.sp,
                     modifier = Modifier.padding(top = 12.dp).clip(RoundedCornerShape(8.dp)).clickable { onForgot() }.padding(vertical = 4.dp),
