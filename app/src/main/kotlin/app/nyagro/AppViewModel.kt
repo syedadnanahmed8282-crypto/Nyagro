@@ -56,6 +56,7 @@ import java.io.ByteArrayOutputStream
 import app.nyagro.telegram.Restorer
 import app.nyagro.storage.ByteFormat
 import app.nyagro.device.PhoneAccess
+import app.nyagro.ui.components.Lang
 import app.nyagro.ui.restore.RestoreState
 import app.nyagro.transfer.Downloader
 import app.nyagro.transfer.Phase
@@ -1720,13 +1721,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- language ----
 
-    var language by mutableStateOf(prefs.language.also { app.nyagro.ui.components.Lang.bengali = it == "bn" })
+    var language by mutableStateOf(prefs.language.also { Lang.bengali = it == "bn" })
         private set
 
     fun changeLanguage(code: String) {
         prefs.language = code
         language = code
-        app.nyagro.ui.components.Lang.bengali = code == "bn"
+        Lang.bengali = code == "bn"
     }
 
     // ---- hide: keep a file or a person out of the lists ----
