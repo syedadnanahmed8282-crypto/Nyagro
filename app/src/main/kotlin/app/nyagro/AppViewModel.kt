@@ -22,6 +22,9 @@ import app.nyagro.telegram.ErrorText
 import app.nyagro.telegram.StorageChannel
 import app.nyagro.telegram.TdClient
 import app.nyagro.telegram.TdException
+import app.nyagro.security.AppLock
+import app.nyagro.security.PinFlow
+import app.nyagro.security.PinResult
 import app.nyagro.security.VaultLock
 import app.nyagro.security.VaultPrompt
 import app.nyagro.storage.JournalEntry
@@ -1564,9 +1567,99 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var lockEnabled by mutableStateOf(prefs.lockEnabled)
         private set
 
+    var hasAppPin by mutableStateOf(prefs.appPinHash.isNotEmpty())
+        private set
+    var autoLockMs by mutableStateOf(prefs.autoLockMs)
+        private set
+    var biometricOn by mutableStateOf(prefs.biometricUnlock)
+        private set
+    var pinFlow by mutableStateOf(PinFlow.None)
+        private set
+
+    /** Turning the lock on asks for a new app PIN first. Turning it off forgets the PIN. */
     fun changeLock(on: Boolean) {
-        prefs.lockEnabled = on
-        lockEnabled = on
+        if (on) {
+            if (hasAppPin) {
+                prefs.lockEnabled = true
+                lockEnabled = true
+            } else {
+                pinFlow = PinFlow.Create
+            }
+            return
+        }
+        prefs.lockEnabled = false
+        lockEnabled = false
+        prefs.appPinHash = ""
+        prefs.appPinSalt = ""
+        prefs.appPinFails = 0
+        prefs.appPinLockUntil = 0L
+        prefs.biometricUnlock = false
+        hasAppPin = false
+        biometricOn = false
+    }
+
+    fun startPinFlow(flow: PinFlow) {
+        pinFlow = flow
+    }
+
+    fun endPinFlow() {
+        pinFlow = PinFlow.None
+    }
+
+    fun changeAutoLock(ms: Long) {
+        prefs.autoLockMs = ms
+        autoLockMs = ms
+    }
+
+    fun changeBiometric(on: Boolean) {
+        prefs.biometricUnlock = on
+        biometricOn = on
+    }
+
+    /** Saves a new app PIN and turns the lock on. Returns a message when the PIN is not acceptable. */
+    suspend fun saveAppPin(pin: String): String? {
+        VaultLock.check(VaultLock.PIN, pin)?.let { return it }
+        val salt = VaultLock.newSalt()
+        val hash = withContext(Dispatchers.Default) { VaultLock.hash(pin, salt) }
+        val b64 = { b: ByteArray -> android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP) }
+        prefs.appPinSalt = b64(salt)
+        prefs.appPinHash = b64(hash)
+        prefs.appPinFails = 0
+        prefs.appPinLockUntil = 0L
+        prefs.lockEnabled = true
+        lockEnabled = true
+        hasAppPin = true
+        return null
+    }
+
+    /** Seconds still to wait before another try, or 0. */
+    fun appPinWaitLeft(): Long {
+        val left = prefs.appPinLockUntil - System.currentTimeMillis()
+        return if (left > 0) (left + 999) / 1000 else 0L
+    }
+
+    suspend fun appPinUnlock(pin: String): PinResult {
+        val wait = appPinWaitLeft()
+        if (wait > 0) return PinResult.Wait(wait)
+        val ok = try {
+            val dec = { s: String -> android.util.Base64.decode(s, android.util.Base64.NO_WRAP) }
+            withContext(Dispatchers.Default) { VaultLock.matches(pin, dec(prefs.appPinSalt), dec(prefs.appPinHash)) }
+        } catch (_: Exception) {
+            false
+        }
+        if (ok) {
+            prefs.appPinFails = 0
+            prefs.appPinLockUntil = 0L
+            return PinResult.Ok
+        }
+        val fails = prefs.appPinFails + 1
+        prefs.appPinFails = fails
+        val secs = VaultLock.waitSeconds(fails)
+        if (secs > 0) {
+            prefs.appPinLockUntil = System.currentTimeMillis() + secs * 1000
+            return PinResult.Wait(secs)
+        }
+        return PinResult.Wrong((AppLock.FREE_TRIES - fails).coerceAtLeast(0))
     }
 
     // ---- privacy and transfer switches ----

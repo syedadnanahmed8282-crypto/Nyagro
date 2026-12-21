@@ -135,7 +135,16 @@ class MainActivity : ComponentActivity() {
                                     player = player,
                                     emptyFolders = folders,
                                     lockEnabled = vm.lockEnabled,
-                                    lockAvailable = deviceSecure(),
+                                    lockAvailable = true,
+                                    appLock = app.nyagro.security.AppLockSettings(
+                                        hasPin = vm.hasAppPin,
+                                        autoLockMs = vm.autoLockMs,
+                                        biometricOn = vm.biometricOn,
+                                        biometricAvailable = android.os.Build.VERSION.SDK_INT >= 28,
+                                        onAutoLock = vm::changeAutoLock,
+                                        onBiometric = { on -> if (on) askFingerprint { vm.changeBiometric(true) } else vm.changeBiometric(false) },
+                                        onPinFlow = vm::startPinFlow,
+                                    ),
                                     loadThumb = vm::loadThumb,
                                     onLockChange = { on -> lockedState.value = false; vm.changeLock(on) },
                                     onCreateFolder = vm::createFolder,
@@ -217,7 +226,29 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                    if (locked) LockScreen(onUnlock = ::askUnlock)
+                    if (locked) {
+                        if (vm.hasAppPin) {
+                            app.nyagro.ui.lock.AppUnlockScreen(
+                                biometric = vm.biometricOn && android.os.Build.VERSION.SDK_INT >= 28,
+                                onFingerprint = { askFingerprint { lockedState.value = false } },
+                                tryPin = vm::appPinUnlock,
+                                waitLeft = vm::appPinWaitLeft,
+                                checkKey = vm::checkRecoveryKey,
+                                saveNewPin = vm::saveAppPin,
+                                onUnlocked = { lockedState.value = false },
+                            )
+                        } else {
+                            LockScreen(onUnlock = ::askUnlock)
+                        }
+                    }
+                    if (!locked && vm.stage == Stage.Home && vm.pinFlow != app.nyagro.security.PinFlow.None) {
+                        app.nyagro.ui.lock.NewPinScreen(
+                            requireKey = vm.pinFlow == app.nyagro.security.PinFlow.ResetWithKey,
+                            checkKey = vm::checkRecoveryKey,
+                            save = vm::saveAppPin,
+                            onClose = vm::endPinFlow,
+                        )
+                    }
                 }
             }
         }
@@ -239,6 +270,36 @@ class MainActivity : ComponentActivity() {
 
     private fun deviceSecure(): Boolean =
         (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isDeviceSecure
+
+    /** Asks for the fingerprint (Android 9 and newer). The PIN always works as well. */
+    private fun askFingerprint(onOk: () -> Unit) {
+        if (android.os.Build.VERSION.SDK_INT < 28) return
+        try {
+            val exec = mainExecutor
+            val prompt = android.hardware.biometrics.BiometricPrompt.Builder(this)
+                .setTitle("Nyagro")
+                .setSubtitle("Unlock your private files")
+                .setNegativeButton("Use PIN", exec) { _, _ -> }
+                .build()
+            prompt.authenticate(
+                android.os.CancellationSignal(), exec,
+                object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: android.hardware.biometrics.BiometricPrompt.AuthenticationResult?) {
+                        onOk()
+                    }
+
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+                        // 1 = hardware not usable, 11 = no fingerprint saved, 12 = no sensor. Cancels stay silent.
+                        if (errorCode == 1 || errorCode == 11 || errorCode == 12) {
+                            android.widget.Toast.makeText(this@MainActivity, "Fingerprint is not ready on this phone. Use your PIN.", android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    }
+                },
+            )
+        } catch (_: Exception) {
+            android.widget.Toast.makeText(this, "Fingerprint is not ready on this phone. Use your PIN.", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
 
     private fun askUnlock() {
         val km = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
@@ -278,15 +339,12 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         vm.onAppForeground()
         val coldStart = stoppedAt == 0L
-        if (vm.lockEnabled && !unlocking && (coldStart || SystemClock.elapsedRealtime() - stoppedAt > LOCK_AFTER_MS)) {
+        if (vm.lockEnabled && !unlocking && (coldStart || SystemClock.elapsedRealtime() - stoppedAt >= vm.autoLockMs)) {
             lockedState.value = true
-            askUnlock()
+            if (!vm.hasAppPin) askUnlock()
         }
     }
 
-    private companion object {
-        const val LOCK_AFTER_MS = 30_000L
-    }
 }
 
 @Composable

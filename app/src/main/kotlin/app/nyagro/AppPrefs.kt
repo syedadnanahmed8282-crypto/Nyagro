@@ -55,6 +55,28 @@ class AppPrefs(context: Context) {
         get() = sp.getBoolean("lock_enabled", false)
         set(v) = sp.edit().putBoolean("lock_enabled", v).apply()
 
+    /** The app PIN: only a salted slow hash. Empty until the person sets one. */
+    var appPinSalt: String
+        get() = sp.getString("app_pin_salt", "") ?: ""
+        set(v) = sp.edit().putString("app_pin_salt", v).apply()
+    var appPinHash: String
+        get() = sp.getString("app_pin_hash", "") ?: ""
+        set(v) = sp.edit().putString("app_pin_hash", v).apply()
+    var appPinFails: Int
+        get() = sp.getInt("app_pin_fails", 0)
+        set(v) = sp.edit().putInt("app_pin_fails", v).apply()
+    var appPinLockUntil: Long
+        get() = sp.getLong("app_pin_lock_until", 0L)
+        set(v) = sp.edit().putLong("app_pin_lock_until", v).apply()
+
+    /** How long the app may stay in the background before it asks for the PIN again. */
+    var autoLockMs: Long
+        get() = sp.getLong("auto_lock_ms", 60_000L)
+        set(v) = sp.edit().putLong("auto_lock_ms", v).apply()
+    var biometricUnlock: Boolean
+        get() = sp.getBoolean("biometric_unlock", false)
+        set(v) = sp.edit().putBoolean("biometric_unlock", v).apply()
+
     var blockScreenshots: Boolean
         get() = sp.getBoolean("block_screenshots", false)
         set(v) = sp.edit().putBoolean("block_screenshots", v).apply()

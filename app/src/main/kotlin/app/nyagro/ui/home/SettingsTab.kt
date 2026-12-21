@@ -85,7 +85,9 @@ fun SettingsTab(
     onWifiChange: (Boolean) -> Unit,
     chargingOnly: Boolean,
     onChargingChange: (Boolean) -> Unit,
+    appLock: app.nyagro.security.AppLockSettings = app.nyagro.security.AppLockSettings(),
 ) {
+    var showAutoLock by remember { mutableStateOf(false) }
     var confirmNew by remember { mutableStateOf(false) }
     var confirmKey by remember { mutableStateOf(false) }
     var checkKey by remember { mutableStateOf(false) }
@@ -155,9 +157,23 @@ fun SettingsTab(
         Group {
             SwitchRow(
                 IconKind.Shield, "App lock",
-                if (lockAvailable) "Ask for your phone's PIN, pattern or fingerprint when you come back" else "Set a screen lock on your phone first",
-                lockEnabled, onLockChange, lockAvailable,
+                if (lockEnabled && !appLock.hasPin) "Still uses your phone's lock. Set an app PIN to change that" else "Ask for your app PIN when you come back",
+                lockEnabled, onLockChange, true,
             )
+            if (lockEnabled) {
+                Divider()
+                if (!appLock.hasPin) {
+                    SettingRow(IconKind.Key, "Set app PIN", "A PIN of 4 to 8 digits, only for this app", "Set", enabled = true) { appLock.onPinFlow(app.nyagro.security.PinFlow.Create) }
+                } else {
+                    if (appLock.biometricAvailable) {
+                        SwitchRow(IconKind.Shield, "Biometric unlock", "Use your fingerprint instead of typing the PIN", appLock.biometricOn, appLock.onBiometric, true)
+                        Divider()
+                    }
+                    SettingRow(IconKind.Timer, "Auto-lock", "Ask for the PIN after you leave the app", app.nyagro.security.AppLock.autoLabel(appLock.autoLockMs), enabled = true) { showAutoLock = true }
+                    Divider()
+                    SettingRow(IconKind.Key, "Reset app PIN", "Needs your recovery key", "Reset", enabled = true) { appLock.onPinFlow(app.nyagro.security.PinFlow.ResetWithKey) }
+                }
+            }
             Divider()
             SwitchRow(IconKind.Phone, "Block screenshots", "Hide Nyagro in the app switcher and stop screenshots", blockScreenshots, onBlockChange, true)
             Divider()
@@ -256,6 +272,28 @@ fun SettingsTab(
             }
         }
         Spacer(Modifier.height(16.dp))
+    }
+
+    if (showAutoLock) {
+        AlertDialog(
+            onDismissRequest = { showAutoLock = false },
+            title = { Text("Auto-lock") },
+            text = {
+                Column {
+                    app.nyagro.security.AppLock.choices.forEach { (ms, label) ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { appLock.onAutoLock(ms); showAutoLock = false }.padding(vertical = 12.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(label, color = NyagroColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                            if (ms == appLock.autoLockMs) Text("\u2713", color = NyagroColors.Sky600, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { showAutoLock = false }) { Text("Close") } },
+        )
     }
 
     if (confirmNew) {
