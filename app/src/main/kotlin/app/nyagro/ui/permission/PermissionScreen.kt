@@ -51,7 +51,7 @@ private fun mediaPermissions(): Array<String> = when {
     else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
 }
 
-private val Blue = Color(0xFF2A6AA3)
+private val Blue = Color(0xFF1573CF)
 
 /** Asks once for photo and video access. Documents are picked later with the system file picker. */
 @Composable
@@ -76,9 +76,9 @@ fun PermissionScreen(onDone: () -> Unit) {
                 .padding(start = 24.dp, end = 24.dp, bottom = 28.dp)
                 .fillMaxWidth()
                 .height(60.dp)
-                .shadow(18.dp, RoundedCornerShape(30.dp), clip = false, ambientColor = Color(0x662C6396), spotColor = Color(0xA62C6396))
+                .shadow(18.dp, RoundedCornerShape(30.dp), clip = false, ambientColor = Color(0x661573CF), spotColor = Color(0xA61573CF))
                 .clip(RoundedCornerShape(30.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xFF3578B5), Color(0xFF285C8F))))
+                .background(Brush.verticalGradient(listOf(Color(0xFF3A9AEE), Color(0xFF1260B8))))
                 .clickable { launcher.launch(mediaPermissions()) },
             contentAlignment = Alignment.Center,
         ) { Text("Allow access", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
@@ -90,11 +90,11 @@ fun PermissionScreen(onDone: () -> Unit) {
 private fun FolderArt() {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         Box(Modifier.size(width = 272.dp, height = 226.dp)) {
-            val sky = Brush.verticalGradient(listOf(Color(0xFF8CC8F8), Color(0xFF5AA3DE)))
+            val sky = Brush.verticalGradient(listOf(Color(0xFF8CC8F8), Color(0xFF4AA8F0)))
             Box(Modifier.offset(12.dp, 22.dp).size(92.dp, 34.dp).clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)).background(sky))
             Box(
                 Modifier.offset(12.dp, 44.dp).size(248.dp, 150.dp)
-                    .shadow(26.dp, RoundedCornerShape(22.dp), clip = false, ambientColor = Color(0x662C6396), spotColor = Color(0x992C6396))
+                    .shadow(26.dp, RoundedCornerShape(22.dp), clip = false, ambientColor = Color(0x661573CF), spotColor = Color(0x991573CF))
                     .clip(RoundedCornerShape(22.dp)).background(sky),
             )
             // photo card
@@ -134,12 +134,12 @@ private fun FolderArt() {
             // front of the folder
             Box(
                 Modifier.offset(8.dp, 78.dp).size(256.dp, 128.dp)
-                    .shadow(24.dp, RoundedCornerShape(24.dp), clip = false, ambientColor = Color(0x662C6396), spotColor = Color(0x992C6396))
+                    .shadow(24.dp, RoundedCornerShape(24.dp), clip = false, ambientColor = Color(0x661573CF), spotColor = Color(0x991573CF))
                     .clip(RoundedCornerShape(24.dp))
                     .background(Brush.verticalGradient(listOf(Color(0xFFCBE6FD), Color(0xFF7DBFF5)))),
             ) {
                 Column(Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 20.dp)) {
-                    Text("Your files", color = Color(0xFF16324F), fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                    Text("Your files", color = Color(0xFF0B3A66), fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
                     Text("Photos · Videos · Docs", color = Color(0xFF1B4F82), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                 }
             }
@@ -148,7 +148,7 @@ private fun FolderArt() {
                 Modifier.offset(222.dp, 2.dp).size(54.dp)
                     .shadow(14.dp, RoundedCornerShape(27.dp), clip = false)
                     .clip(RoundedCornerShape(27.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xFF1B5A9E), Color(0xFF16324F)))),
+                    .background(Brush.verticalGradient(listOf(Color(0xFF1B5A9E), Color(0xFF0B3A66)))),
                 contentAlignment = Alignment.Center,
             ) { NIcon(IconKind.Lock, Color.White, Modifier.size(24.dp)) }
         }

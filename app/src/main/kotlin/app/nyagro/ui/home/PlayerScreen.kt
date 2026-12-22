@@ -277,7 +277,7 @@ internal fun SeekBar(fraction: Float, dark: Boolean, onSeek: (Float) -> Unit) {
         Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(track))
         Box(
             Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(6.dp).clip(RoundedCornerShape(3.dp))
-                .background(Brush.horizontalGradient(listOf(Color(0xFF7CC3FF), Color(0xFF5C98CC)))),
+                .background(Brush.horizontalGradient(listOf(Color(0xFF7CC3FF), Color(0xFF2E90E8)))),
         )
         Box(
             Modifier.fillMaxWidth().height(22.dp).padding(end = 0.dp),
@@ -598,7 +598,7 @@ private fun AudioLayout(
                     .fillMaxSize()
                     .shadow(30.dp, cover, clip = false, ambientColor = Color(0x660B3A66), spotColor = Color(0xAA0B3A66))
                     .clip(cover)
-                    .background(Brush.linearGradient(listOf(Color(0xFF8FD0FF), Color(0xFF5C98CC), Color(0xFF16324F)), start = Offset(0f, 0f), end = Offset(300f, 900f)))
+                    .background(Brush.linearGradient(listOf(Color(0xFF8FD0FF), Color(0xFF2E90E8), Color(0xFF0B3A66)), start = Offset(0f, 0f), end = Offset(300f, 900f)))
                     .drawBehind {
                         listOf(60f, 90f, 120f, 150f).forEach { r ->
                             drawCircle(Color(0x38FFFFFF), radius = r.dp.toPx(), style = Stroke(1.5.dp.toPx()))
@@ -641,7 +641,7 @@ private fun AudioLayout(
             Box(
                 Modifier
                     .size(80.dp)
-                    .shadow(22.dp, RoundedCornerShape(40.dp), clip = false, ambientColor = Color(0x882C6396), spotColor = Color(0xAA2C6396))
+                    .shadow(22.dp, RoundedCornerShape(40.dp), clip = false, ambientColor = Color(0x881573CF), spotColor = Color(0xAA1573CF))
                     .clip(RoundedCornerShape(40.dp))
                     .background(Brush.verticalGradient(listOf(NyagroColors.ButtonTop, NyagroColors.ButtonBottom)))
                     .clickable { if (player.isPlaying) player.pause() else player.play() },

@@ -201,7 +201,7 @@ fun GalleryTab(
                 ) { NIcon(IconKind.Lock, NyagroColors.Sky600, Modifier.size(20.dp)) }
                 Spacer(Modifier.width(8.dp))
                 Box(
-                    Modifier.size(42.dp).clip(RoundedCornerShape(21.dp)).background(Color(0xFFEDDDE1))
+                    Modifier.size(42.dp).clip(RoundedCornerShape(21.dp)).background(Color(0xFFFDECEA))
                         .clickable { confirm = true },
                     contentAlignment = Alignment.Center,
                 ) { NIcon(IconKind.Trash, NyagroColors.Danger, Modifier.size(20.dp)) }

@@ -423,7 +423,7 @@ private fun NavPill(current: Tab, onSelect: (Tab) -> Unit) {
             .navigationBarsPadding()
             .padding(start = 20.dp, end = 20.dp, bottom = 16.dp, top = 6.dp)
             .height(70.dp)
-            .shadow(22.dp, shape, clip = false, ambientColor = Color(0x552C6396), spotColor = Color(0x882C6396))
+            .shadow(22.dp, shape, clip = false, ambientColor = Color(0x551573CF), spotColor = Color(0x881573CF))
             .clip(shape)
             .background(Brush.verticalGradient(listOf(Color(0xF5FFFFFF), Color(0xE6F0F7FF))))
             .border(1.dp, Color(0xE6C8DEF4), shape)
@@ -444,22 +444,22 @@ private fun NavPill(current: Tab, onSelect: (Tab) -> Unit) {
                     Box(
                         Modifier
                             .size(56.dp)
-                            .shadow(12.dp, circle, clip = false, ambientColor = Color(0x662C6396), spotColor = Color(0x992C6396))
+                            .shadow(12.dp, circle, clip = false, ambientColor = Color(0x661573CF), spotColor = Color(0x991573CF))
                             .clip(circle)
-                            .background(Brush.verticalGradient(listOf(Color(0xFF5AA3DE), NyagroColors.Sky600)))
+                            .background(Brush.verticalGradient(listOf(Color(0xFF4AA8F0), NyagroColors.Sky600)))
                             .then(click),
                         contentAlignment = Alignment.Center,
                     ) { NIcon(t.icon, Color.White, Modifier.size(26.dp)) }
                 }
             } else {
-                val tint = if (selected) NyagroColors.Sky600 else Color(0xFF5F748A)
+                val tint = if (selected) NyagroColors.Sky600 else Color(0xFF7C8DA1)
                 val itemShape = RoundedCornerShape(26.dp)
                 Box(
                     (if (selected) Modifier.weight(1f) else Modifier.width(44.dp))
                         .height(52.dp)
-                        .then(if (selected) Modifier.shadow(10.dp, itemShape, clip = false, ambientColor = Color(0x552C6396), spotColor = Color(0x882C6396)) else Modifier)
+                        .then(if (selected) Modifier.shadow(10.dp, itemShape, clip = false, ambientColor = Color(0x551573CF), spotColor = Color(0x881573CF)) else Modifier)
                         .clip(itemShape)
-                        .then(if (selected) Modifier.background(Brush.verticalGradient(listOf(Color.White, Color(0xFFD6E7F9)))).border(1.dp, Color(0xCCBAD6F3), itemShape) else Modifier)
+                        .then(if (selected) Modifier.background(Brush.verticalGradient(listOf(Color.White, Color(0xFFD9EAFD)))).border(1.dp, Color(0xCCBAD6F3), itemShape) else Modifier)
                         .then(click),
                     contentAlignment = Alignment.Center,
                 ) {

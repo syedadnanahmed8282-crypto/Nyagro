@@ -60,7 +60,7 @@ private fun badgeColors(ext: String): Triple<Color, Color, Color> = when (ext) {
     "jpg", "jpeg", "png", "gif", "webp", "heic", "bmp" -> Triple(Color(0xFF0E7C8C), Color(0xFFF0FAFC), Color(0xFFC5E8EE))
     "mp4", "mkv", "avi", "mov", "webm", "3gp" -> Triple(Color(0xFF4457D8), Color(0xFFF4F6FF), Color(0xFFD3DAFA))
     "mp3", "m4a", "wav", "flac", "ogg", "aac" -> Triple(Color(0xFF7A3FD1), Color(0xFFF7F2FF), Color(0xFFE2D5FA))
-    else -> Triple(Color(0xFF2A6AA3), Color(0xFFF3F9FF), Color(0xFFCBE3FB))
+    else -> Triple(Color(0xFF1573CF), Color(0xFFF3F9FF), Color(0xFFCBE3FB))
 }
 
 /** Small pictures for files on this phone: photos, video frames and the icon inside an APK. Kept in memory only. */

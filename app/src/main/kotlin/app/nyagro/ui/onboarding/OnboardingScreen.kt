@@ -65,9 +65,9 @@ import app.nyagro.ui.theme.raised
 import kotlinx.coroutines.launch
 
 private const val PAGES = 4
-private val Blue = Color(0xFF2A6AA3)
-private val Ink = Color(0xFF16324F)
-private val Muted = Color(0xFF5F748A)
+private val Blue = Color(0xFF1573CF)
+private val Ink = Color(0xFF0B2540)
+private val Muted = Color(0xFF5B6B7E)
 private val Track = Color(0xFFD5E5F5)
 
 /** Gradient round button shared with the permission screen. */
@@ -76,9 +76,9 @@ fun RoundNextButton(onClick: () -> Unit) {
     Box(
         Modifier
             .size(64.dp)
-            .shadow(16.dp, RoundedCornerShape(32.dp), clip = false, ambientColor = Color(0x662C6396), spotColor = Color(0x992C6396))
+            .shadow(16.dp, RoundedCornerShape(32.dp), clip = false, ambientColor = Color(0x661573CF), spotColor = Color(0x991573CF))
             .clip(RoundedCornerShape(32.dp))
-            .background(Brush.verticalGradient(listOf(Color(0xFF3578B5), Color(0xFF285C8F))))
+            .background(Brush.verticalGradient(listOf(Color(0xFF3A9AEE), Color(0xFF1260B8))))
             .clickable { onClick() },
         contentAlignment = Alignment.Center,
     ) { NIcon(IconKind.Arrow, Color.White, Modifier.size(26.dp)) }
@@ -166,7 +166,7 @@ private fun PageBackup(active: Boolean) {
         Box(
             Modifier
                 .size(116.dp)
-                .shadow(22.dp, RoundedCornerShape(58.dp), clip = false, ambientColor = Color(0x552C6396), spotColor = Color(0x882C6396))
+                .shadow(22.dp, RoundedCornerShape(58.dp), clip = false, ambientColor = Color(0x551573CF), spotColor = Color(0x881573CF))
                 .clip(RoundedCornerShape(58.dp))
                 .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFE8F3FF)))),
             contentAlignment = Alignment.Center,
@@ -198,7 +198,7 @@ private fun PageBackup(active: Boolean) {
                 Text("2.4 MB", color = Muted, fontSize = 11.sp)
             }
             Box(
-                Modifier.size(26.dp).clip(RoundedCornerShape(13.dp)).background(Brush.verticalGradient(listOf(Color(0xFF5AA3DE), Blue))),
+                Modifier.size(26.dp).clip(RoundedCornerShape(13.dp)).background(Brush.verticalGradient(listOf(Color(0xFF4AA8F0), Blue))),
                 contentAlignment = Alignment.Center,
             ) { NIcon(IconKind.Check, Color.White, Modifier.size(14.dp)) }
         }
@@ -209,7 +209,7 @@ private fun PageBackup(active: Boolean) {
                 Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Track)) {
                     Box(
                         Modifier.fillMaxWidth(bar).height(6.dp).clip(RoundedCornerShape(3.dp))
-                            .background(Brush.verticalGradient(listOf(Color(0xFF5AA3DE), Blue))),
+                            .background(Brush.verticalGradient(listOf(Color(0xFF4AA8F0), Blue))),
                     )
                 }
             }
@@ -262,9 +262,9 @@ private fun PageSearch() {
             Box(
                 Modifier
                     .height(32.dp)
-                    .then(if (on) Modifier.shadow(8.dp, RoundedCornerShape(16.dp), clip = false, ambientColor = Color(0x552C6396), spotColor = Color(0x882C6396)) else Modifier)
+                    .then(if (on) Modifier.shadow(8.dp, RoundedCornerShape(16.dp), clip = false, ambientColor = Color(0x551573CF), spotColor = Color(0x881573CF)) else Modifier)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(if (on) Brush.verticalGradient(listOf(Color(0xFF3578B5), Color(0xFF285C8F))) else Brush.verticalGradient(listOf(Color.White, Color.White)))
+                    .background(if (on) Brush.verticalGradient(listOf(Color(0xFF3A9AEE), Color(0xFF1260B8))) else Brush.verticalGradient(listOf(Color.White, Color.White)))
                     .then(if (on) Modifier else Modifier.border(1.dp, Color(0xFFE1EDF8), RoundedCornerShape(16.dp)))
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
@@ -319,7 +319,7 @@ private fun PhoneArt(angle: Float, filled: Int, label: String, labelColor: Color
             Modifier
                 .graphicsLayer { rotationZ = angle }
                 .size(width = 128.dp, height = 208.dp)
-                .shadow(24.dp, outer, clip = false, ambientColor = Color(0x552C6396), spotColor = Color(0x882C6396))
+                .shadow(24.dp, outer, clip = false, ambientColor = Color(0x551573CF), spotColor = Color(0x881573CF))
                 .clip(outer)
                 .background(Color.White)
                 .border(1.dp, Color(0xFFE1EDF8), outer)
@@ -341,7 +341,7 @@ private fun PhoneArt(angle: Float, filled: Int, label: String, labelColor: Color
                     val full = i < filled
                     Box(
                         Modifier.fillMaxWidth(w).height(8.dp).clip(RoundedCornerShape(4.dp))
-                            .background(if (full) Brush.horizontalGradient(listOf(Color(0xFF8CC8F8), Color(0xFF5AA3DE))) else Brush.horizontalGradient(listOf(Track, Track))),
+                            .background(if (full) Brush.horizontalGradient(listOf(Color(0xFF8CC8F8), Color(0xFF4AA8F0))) else Brush.horizontalGradient(listOf(Track, Track))),
                     )
                 }
             }
@@ -363,7 +363,7 @@ private fun PageRestore() {
                 .align(Alignment.TopCenter)
                 .padding(top = 84.dp)
                 .size(56.dp)
-                .shadow(16.dp, RoundedCornerShape(28.dp), clip = false, ambientColor = Color(0x662C6396), spotColor = Color(0x992C6396))
+                .shadow(16.dp, RoundedCornerShape(28.dp), clip = false, ambientColor = Color(0x661573CF), spotColor = Color(0x991573CF))
                 .clip(RoundedCornerShape(28.dp))
                 .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFCFE4FA)))),
             contentAlignment = Alignment.Center,
@@ -399,7 +399,7 @@ private fun ShieldArt(size: Dp) {
             lineTo(12f * k, 14f * k)
             close()
         }
-        drawPath(body, Brush.verticalGradient(listOf(Color(0xFF1B5A9E), Color(0xFF16324F))))
+        drawPath(body, Brush.verticalGradient(listOf(Color(0xFF1B5A9E), Color(0xFF0B3A66))))
         val tick = Path().apply {
             moveTo(22.5f * k, 32f * k)
             lineTo(29.5f * k, 39f * k)
@@ -416,7 +416,7 @@ private fun PagePrivacy() {
         Box(
             Modifier
                 .size(128.dp)
-                .shadow(28.dp, RoundedCornerShape(44.dp), clip = false, ambientColor = Color(0x662C6396), spotColor = Color(0x992C6396))
+                .shadow(28.dp, RoundedCornerShape(44.dp), clip = false, ambientColor = Color(0x661573CF), spotColor = Color(0x991573CF))
                 .clip(RoundedCornerShape(44.dp))
                 .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFD9EAFC)))),
             contentAlignment = Alignment.Center,
@@ -441,7 +441,7 @@ private fun CheckPill(fraction: Float, text: String) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(28.dp).clip(RoundedCornerShape(14.dp)).background(Brush.verticalGradient(listOf(Color(0xFF5AA3DE), Blue))),
+            Modifier.size(28.dp).clip(RoundedCornerShape(14.dp)).background(Brush.verticalGradient(listOf(Color(0xFF4AA8F0), Blue))),
             contentAlignment = Alignment.Center,
         ) { NIcon(IconKind.Check, Color.White, Modifier.size(15.dp)) }
         Spacer(Modifier.width(12.dp))

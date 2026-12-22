@@ -181,19 +181,19 @@ fun HomeTab(
         Box(Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
             Box(
                 Modifier.align(Alignment.BottomCenter).offset(y = 20.dp).fillMaxWidth().padding(horizontal = 30.dp).height(60.dp)
-                    .shadow(10.dp, RoundedCornerShape(26.dp), clip = false, ambientColor = Color(0x332C6396), spotColor = Color(0x4D2C6396))
+                    .shadow(10.dp, RoundedCornerShape(26.dp), clip = false, ambientColor = Color(0x331573CF), spotColor = Color(0x4D1573CF))
                     .clip(RoundedCornerShape(26.dp)).background(Brush.verticalGradient(listOf(Color(0xFFDCEBFA), Color(0xFFCFE3F7)))),
             )
             Box(
                 Modifier.align(Alignment.BottomCenter).offset(y = 10.dp).fillMaxWidth().padding(horizontal = 15.dp).height(60.dp)
-                    .shadow(10.dp, RoundedCornerShape(26.dp), clip = false, ambientColor = Color(0x332C6396), spotColor = Color(0x4D2C6396))
+                    .shadow(10.dp, RoundedCornerShape(26.dp), clip = false, ambientColor = Color(0x331573CF), spotColor = Color(0x4D1573CF))
                     .clip(RoundedCornerShape(26.dp)).background(Brush.verticalGradient(listOf(Color(0xFFEAF4FE), Color(0xFFDDEBFA)))),
             )
             val heroShape = RoundedCornerShape(28.dp)
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .shadow(26.dp, heroShape, clip = false, ambientColor = Color(0x552C6396), spotColor = Color(0x882C6396))
+                    .shadow(26.dp, heroShape, clip = false, ambientColor = Color(0x551573CF), spotColor = Color(0x881573CF))
                     .clip(heroShape)
                     .background(Brush.linearGradient(0f to Color.White, 0.55f to Color(0xFFEEF6FF), 1f to Color(0xFFDDEDFD), start = Offset(0f, 0f), end = Offset(300f, 900f)))
                     .border(1.dp, Color(0xFFDCEAF7), heroShape),
@@ -227,8 +227,8 @@ fun HomeTab(
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         if (total > 0) {
-                            if (photos > 0) Box(Modifier.weight(photos.toFloat()).fillMaxSize().clip(RoundedCornerShape(4.dp)).background(Brush.verticalGradient(listOf(Color(0xFF5AA3DE), NyagroColors.Sky600))))
-                            if (videos > 0) Box(Modifier.weight(videos.toFloat()).fillMaxSize().clip(RoundedCornerShape(4.dp)).background(Brush.verticalGradient(listOf(Color(0xFF8CC8F8), Color(0xFF5AA3DE)))))
+                            if (photos > 0) Box(Modifier.weight(photos.toFloat()).fillMaxSize().clip(RoundedCornerShape(4.dp)).background(Brush.verticalGradient(listOf(Color(0xFF4AA8F0), NyagroColors.Sky600))))
+                            if (videos > 0) Box(Modifier.weight(videos.toFloat()).fillMaxSize().clip(RoundedCornerShape(4.dp)).background(Brush.verticalGradient(listOf(Color(0xFF8CC8F8), Color(0xFF4AA8F0)))))
                             if (docs > 0) Box(Modifier.weight(docs.toFloat()).fillMaxSize().clip(RoundedCornerShape(4.dp)).background(Brush.verticalGradient(listOf(Color(0xFFC2E1FA), Color(0xFF9CD0F7)))))
                         }
                     }
@@ -350,7 +350,7 @@ private fun QuickAction(label: String, icon: IconKind, modifier: Modifier = Modi
         Box(
             Modifier
                 .size(38.dp)
-                .shadow(8.dp, RoundedCornerShape(19.dp), clip = false, ambientColor = Color(0x552C6396), spotColor = Color(0x882C6396))
+                .shadow(8.dp, RoundedCornerShape(19.dp), clip = false, ambientColor = Color(0x551573CF), spotColor = Color(0x881573CF))
                 .clip(RoundedCornerShape(19.dp))
                 .background(Brush.verticalGradient(listOf(Color(0xFFF3F9FF), Color(0xFFC9E2FB)))),
             contentAlignment = Alignment.Center,
@@ -399,7 +399,7 @@ private fun VaultRow(open: Boolean, count: Int, onClick: () -> Unit) {
         Modifier.fillMaxWidth().height(68.dp).raised(shape, 12.dp).clip(shape).clickable { onClick() }.padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(Color(0xFF16324F)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(Color(0xFF0B3A66)), contentAlignment = Alignment.Center) {
             NIcon(IconKind.Lock, Color.White, Modifier.size(19.dp))
         }
         Spacer(Modifier.width(12.dp))

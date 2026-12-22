@@ -124,7 +124,7 @@ private fun HeroCard(u: UploadItem, onCancel: (String) -> Unit, onPause: (String
     Column(
         Modifier
             .fillMaxWidth()
-            .shadow(14.dp, shape, clip = false, ambientColor = Color(0x332C6396), spotColor = Color(0x552C6396))
+            .shadow(14.dp, shape, clip = false, ambientColor = Color(0x331573CF), spotColor = Color(0x551573CF))
             .clip(shape)
             .background(Color.White)
             .border(1.dp, Color(0xFFE1EDF8), shape)
@@ -152,7 +152,7 @@ private fun HeroCard(u: UploadItem, onCancel: (String) -> Unit, onPause: (String
                         when {
                             i < filled -> NyagroColors.Sky600
                             i == filled -> Color(0xFF7FBDF3)
-                            else -> Color(0xFFE4EEF8)
+                            else -> Color(0xFFE3EEF9)
                         },
                     ),
                 )
@@ -171,8 +171,8 @@ private fun HeroCard(u: UploadItem, onCancel: (String) -> Unit, onPause: (String
                     modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(NyagroColors.Sky600).clickable { onPause(u.id) }.padding(horizontal = 14.dp, vertical = 8.dp),
                 )
                 Text(
-                    "Cancel", color = Color(0xFF8F4A5B), fontWeight = FontWeight.Bold, fontSize = 12.sp,
-                    modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFFEDDDE1)).clickable { onCancel(u.id) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                    "Cancel", color = Color(0xFFB42318), fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFFFDECEA)).clickable { onCancel(u.id) }.padding(horizontal = 14.dp, vertical = 8.dp),
                 )
             }
         }
@@ -183,14 +183,14 @@ private fun HeroCard(u: UploadItem, onCancel: (String) -> Unit, onPause: (String
 private fun TransferRow(u: UploadItem, onDismiss: (String) -> Unit, onRetry: (String) -> Unit, onCancel: (String) -> Unit) {
     data class Look(val icon: IconKind, val fg: Color, val bg: Color, val textColor: Color, val text: String)
     val look = when (u.status) {
-        UploadStatus.Failed -> Look(IconKind.CircleX, Color(0xFF8F4A5B), Color(0xFFEDDDE1), Color(0xFF8F4A5B), u.note ?: "Failed")
-        UploadStatus.Done -> Look(IconKind.CircleCheck, Color(0xFF0F7B5F), Color(0xFFE4F6EF), Color(0xFF5F748A), if (u.download) "Saved to your phone" else "Uploaded · encrypted")
-        UploadStatus.Queued -> Look(IconKind.CircleClock, Color(0xFF6F5E22), Color(0xFFEEE7D1), Color(0xFF8A5300), u.note ?: "Waiting")
-        else -> Look(IconKind.CircleClock, Color(0xFF6F5E22), Color(0xFFEEE7D1), Color(0xFF8A5300), u.note ?: "Working")
+        UploadStatus.Failed -> Look(IconKind.CircleX, Color(0xFFB42318), Color(0xFFFDECEA), Color(0xFFB42318), u.note ?: "Failed")
+        UploadStatus.Done -> Look(IconKind.CircleCheck, Color(0xFF0F7B5F), Color(0xFFE4F6EF), Color(0xFF5B6B7E), if (u.download) "Saved to your phone" else "Uploaded · encrypted")
+        UploadStatus.Queued -> Look(IconKind.CircleClock, Color(0xFF9A5B00), Color(0xFFFFF4E0), Color(0xFF8A5300), u.note ?: "Waiting")
+        else -> Look(IconKind.CircleClock, Color(0xFF9A5B00), Color(0xFFFFF4E0), Color(0xFF8A5300), u.note ?: "Working")
     }
     val shape = RoundedCornerShape(18.dp)
     Row(
-        Modifier.fillMaxWidth().height(60.dp).clip(shape).background(Color.White).border(1.dp, Color(0xFFE4EEF8), shape).padding(horizontal = 8.dp),
+        Modifier.fillMaxWidth().height(60.dp).clip(shape).background(Color.White).border(1.dp, Color(0xFFE3EEF9), shape).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(look.bg), contentAlignment = Alignment.Center) {
@@ -210,7 +210,7 @@ private fun TransferRow(u: UploadItem, onDismiss: (String) -> Unit, onRetry: (St
         }
         if (u.active() && !u.download) {
             Box(Modifier.size(32.dp).clip(RoundedCornerShape(16.dp)).clickable { onCancel(u.id) }, contentAlignment = Alignment.Center) {
-                NIcon(IconKind.Close, Color(0xFF8F4A5B), Modifier.size(16.dp))
+                NIcon(IconKind.Close, Color(0xFFB42318), Modifier.size(16.dp))
             }
         }
         if (u.status == UploadStatus.Failed || u.status == UploadStatus.Done) {

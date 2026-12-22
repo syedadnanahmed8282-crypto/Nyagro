@@ -322,10 +322,10 @@ fun NIcon(kind: IconKind, tint: Color, modifier: Modifier = Modifier.size(24.dp)
 data class TypeStyle(val icon: IconKind, val fg: Color, val bg: Color, val bg2: Color)
 
 fun typeStyle(mime: String): TypeStyle = when {
-    mime.startsWith("image/") -> TypeStyle(IconKind.Image, Color(0xFF2F6A5E), Color(0xFFD7EAE4), Color(0xFFB5D4CC))
-    mime.startsWith("video/") -> TypeStyle(IconKind.Play, Color(0xFF51499A), Color(0xFFE3E0F0), Color(0xFFCBC6E3))
-    mime.startsWith("audio/") -> TypeStyle(IconKind.Music, Color(0xFF86583A), Color(0xFFF0E1D4), Color(0xFFE0CAB6))
-    else -> TypeStyle(IconKind.File, NyagroColors.Sky600, Color(0xFFDCEAF8), Color(0xFFBCD5EE))
+    mime.startsWith("image/") -> TypeStyle(IconKind.Image, Color(0xFF0E7C8C), Color(0xFFF0FAFC), Color(0xFFC5E8EE))
+    mime.startsWith("video/") -> TypeStyle(IconKind.Play, Color(0xFF4457D8), Color(0xFFF4F6FF), Color(0xFFD3DAFA))
+    mime.startsWith("audio/") -> TypeStyle(IconKind.Music, Color(0xFF7A3FD1), Color(0xFFF7F2FF), Color(0xFFE2D5FA))
+    else -> TypeStyle(IconKind.File, NyagroColors.Sky600, Color(0xFFF3F9FF), Color(0xFFCBE3FB))
 }
 
 /** A lifted rounded square holding one icon: soft gradient, blue shadow. */
@@ -335,7 +335,7 @@ fun IconChip(kind: IconKind, fg: Color, bg: Color, size: Dp = 44.dp, iconSize: D
     Box(
         Modifier
             .size(size)
-            .then(if (lifted) Modifier.shadow(6.dp, shape, clip = false, ambientColor = Color(0x332C6396), spotColor = Color(0x662C6396)) else Modifier)
+            .then(if (lifted) Modifier.shadow(6.dp, shape, clip = false, ambientColor = Color(0x331573CF), spotColor = Color(0x661573CF)) else Modifier)
             .clip(shape)
             .background(Brush.linearGradient(listOf(bg, bg2))),
         contentAlignment = Alignment.Center,
@@ -359,8 +359,8 @@ fun RoundIconButton(kind: IconKind, label: String, onClick: () -> Unit, tint: Co
         Modifier
             .size(44.dp)
             .clip(RoundedCornerShape(22.dp))
-            .background(Brush.verticalGradient(listOf(Color(0xF2FFFFFF), Color(0xB3ECF5FE))))
-            .border(1.dp, Color(0xF2FFFFFF), RoundedCornerShape(22.dp))
+            .background(Color.White)
+            .border(1.dp, NyagroColors.Line, RoundedCornerShape(22.dp))
             .clickable(onClickLabel = label) { onClick() },
         contentAlignment = Alignment.Center,
     ) {
@@ -377,8 +377,8 @@ fun GradientButton(text: String, onClick: () -> Unit, modifier: Modifier = Modif
             .height(50.dp)
             .clip(shape)
             .background(
-                if (enabled) Brush.verticalGradient(listOf(Color(0xFF3578B5), Color(0xFF285C8F)))
-                else Brush.verticalGradient(listOf(Color(0xFFBFD0E1), Color(0xFFA5B4C5))),
+                if (enabled) Brush.verticalGradient(listOf(Color(0xFF1B7BD8), Color(0xFF1260B8)))
+                else Brush.verticalGradient(listOf(Color(0xFFB7C4D3), Color(0xFFA5B4C5))),
             )
             .clickable(enabled = enabled) { onClick() },
         horizontalArrangement = Arrangement.Center,
@@ -421,7 +421,7 @@ fun PillChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     Text(
         Lang.t(label),
-        color = if (selected) Color.White else NyagroColors.Sky600,
+        color = if (selected) NyagroColors.Sky600 else NyagroColors.Muted,
         fontWeight = FontWeight.Bold,
         fontSize = 13.sp,
         modifier = Modifier
@@ -453,8 +453,8 @@ fun NSwitch(checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = tr
             .height(29.dp)
             .clip(shape)
             .background(
-                if (checked && enabled) Brush.verticalGradient(listOf(Color(0xFF5C98CC), Color(0xFF2F6FAE)))
-                else Brush.verticalGradient(listOf(Color(0xFFBFD0E1), Color(0xFFBFD0E1))),
+                if (checked && enabled) Brush.verticalGradient(listOf(Color(0xFF2E90E8), Color(0xFF1573CF)))
+                else Brush.verticalGradient(listOf(Color(0xFFB7C4D3), Color(0xFFB7C4D3))),
             )
             .clickable(enabled = enabled) { onChange(!checked) }
             .padding(3.dp),

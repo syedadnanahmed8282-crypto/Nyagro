@@ -66,8 +66,8 @@ fun TrashTab(
             Text("The Trash is empty.", color = NyagroColors.Muted, fontSize = 14.sp)
         } else {
             Text(
-                "Empty Trash", color = Color(0xFF8F4A5B), fontWeight = FontWeight.Bold, fontSize = 13.sp,
-                modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFFEDDDE1)).clickable { confirmAll = true }.padding(horizontal = 14.dp, vertical = 8.dp),
+                "Empty Trash", color = Color(0xFFB42318), fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFFFDECEA)).clickable { confirmAll = true }.padding(horizontal = 14.dp, vertical = 8.dp),
             )
             Spacer(Modifier.height(12.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -76,7 +76,7 @@ fun TrashTab(
                     val left = (TRASH_DAYS - (now - at) / (24L * 60 * 60 * 1000)).coerceIn(0, TRASH_DAYS.toLong())
                     val shape = RoundedCornerShape(18.dp)
                     Row(
-                        Modifier.fillMaxWidth().clip(shape).background(Color.White).border(1.dp, Color(0xFFE4EEF8), shape).padding(10.dp),
+                        Modifier.fillMaxWidth().clip(shape).background(Color.White).border(1.dp, Color(0xFFE3EEF9), shape).padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(NyagroColors.Sky100), contentAlignment = Alignment.Center) {
@@ -93,7 +93,7 @@ fun TrashTab(
                         )
                         Spacer(Modifier.width(6.dp))
                         Box(Modifier.size(32.dp).clip(RoundedCornerShape(16.dp)).clickable { confirmOne = f }, contentAlignment = Alignment.Center) {
-                            NIcon(IconKind.Close, Color(0xFF8F4A5B), Modifier.size(16.dp))
+                            NIcon(IconKind.Close, Color(0xFFB42318), Modifier.size(16.dp))
                         }
                     }
                 }

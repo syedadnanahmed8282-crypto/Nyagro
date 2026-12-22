@@ -88,7 +88,7 @@ fun NyagroLogoTile(size: Dp, modifier: Modifier = Modifier) {
     Box(
         modifier
             .size(size)
-            .shadow(size * 0.12f, shape, clip = false, ambientColor = Color(0x292C6396), spotColor = Color(0x292C6396))
+            .shadow(size * 0.12f, shape, clip = false, ambientColor = Color(0x291573CF), spotColor = Color(0x291573CF))
             .clip(shape)
             .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFE6F2FF))))
             .border(1.dp, Color(0xFFD4E6F8), shape),

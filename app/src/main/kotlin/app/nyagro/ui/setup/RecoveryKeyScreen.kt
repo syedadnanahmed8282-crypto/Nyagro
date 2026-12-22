@@ -151,12 +151,12 @@ private fun ShowKey(groups: List<String>, recoveryText: String, onNext: () -> Un
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(Color(0xFFEEE7D1))
+            .background(Color(0xFFFFF4E0))
             .border(1.dp, Color(0xFFF3D9A6), RoundedCornerShape(18.dp))
             .padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        NIcon(IconKind.Shield, Color(0xFF6F5E22), Modifier.size(22.dp))
+        NIcon(IconKind.Shield, Color(0xFF9A5B00), Modifier.size(22.dp))
         Text(
             buildAnnotatedString {
                 withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold)) { append("Lose it and your files are gone. ") }
@@ -176,7 +176,7 @@ private fun ShowKey(groups: List<String>, recoveryText: String, onNext: () -> Un
                             .height(46.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(Color.White)
-                            .border(1.dp, Color(0xFFE4EEF8), RoundedCornerShape(14.dp))
+                            .border(1.dp, Color(0xFFE3EEF9), RoundedCornerShape(14.dp))
                             .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
