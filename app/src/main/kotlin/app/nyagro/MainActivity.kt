@@ -140,7 +140,7 @@ class MainActivity : ComponentActivity() {
                                         hasPin = vm.hasAppPin,
                                         autoLockMs = vm.autoLockMs,
                                         biometricOn = vm.biometricOn,
-                                        biometricAvailable = android.os.Build.VERSION.SDK_INT >= 28,
+                                        biometricAvailable = fingerprintSupported(),
                                         onAutoLock = vm::changeAutoLock,
                                         onBiometric = { on -> if (on) askFingerprint { vm.changeBiometric(true) } else vm.changeBiometric(false) },
                                         onPinFlow = vm::startPinFlow,
@@ -160,7 +160,7 @@ class MainActivity : ComponentActivity() {
                                         onSaveDirect = { vm.saveDirect(it) },
                                         vaultConfigured = vm.vaultConfigured,
                                         vaultFingerprintOn = vm.vaultBiometric,
-                                        vaultFingerprintAvailable = android.os.Build.VERSION.SDK_INT >= 28,
+                                        vaultFingerprintAvailable = fingerprintSupported(),
                                         onVaultFingerprint = { on -> if (on) askFingerprint { vm.changeVaultBiometric(true) } else vm.changeVaultBiometric(false) },
                                     ),
                                     loadThumb = vm::loadThumb,
@@ -240,7 +240,7 @@ class MainActivity : ComponentActivity() {
                                     onForgot = vm::vaultForgot,
                                     onVerifyKey = vm::resetVaultLockWithKey,
                                     onDismiss = vm::dismissVaultPrompt,
-                                    fingerprint = vm.vaultBiometric && android.os.Build.VERSION.SDK_INT >= 28,
+                                    fingerprint = vm.vaultBiometric && fingerprintSupported(),
                                     onFingerprint = { askFingerprint { vm.unlockVaultWithFingerprint() } },
                                 )
                                 vm.saveProblem?.let { p ->
@@ -258,7 +258,7 @@ class MainActivity : ComponentActivity() {
                     if (locked) {
                         if (vm.hasAppPin) {
                             app.nyagro.ui.lock.AppUnlockScreen(
-                                biometric = vm.biometricOn && android.os.Build.VERSION.SDK_INT >= 28,
+                                biometric = vm.biometricOn && fingerprintSupported(),
                                 onFingerprint = { askFingerprint { lockedState.value = false } },
                                 tryPin = vm::appPinUnlock,
                                 waitLeft = vm::appPinWaitLeft,
@@ -301,8 +301,28 @@ class MainActivity : ComponentActivity() {
         (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isDeviceSecure
 
     /** Asks for the fingerprint (Android 9 and newer). The PIN always works as well. */
+    private var fpSignal: android.os.CancellationSignal? = null
+
+    /** True when this phone can check a fingerprint: Android 9 and newer use the system prompt, Android 8 the older API. */
+    @Suppress("DEPRECATION")
+    private fun fingerprintSupported(): Boolean {
+        if (android.os.Build.VERSION.SDK_INT >= 28) return true
+        return try {
+            getSystemService(android.hardware.fingerprint.FingerprintManager::class.java)?.isHardwareDetected == true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun fingerprintNotReady() {
+        android.widget.Toast.makeText(this, "Fingerprint is not ready on this phone. Use your PIN.", android.widget.Toast.LENGTH_LONG).show()
+    }
+
     private fun askFingerprint(onOk: () -> Unit) {
-        if (android.os.Build.VERSION.SDK_INT < 28) return
+        if (android.os.Build.VERSION.SDK_INT < 28) {
+            askFingerprintOld(onOk)
+            return
+        }
         try {
             val exec = mainExecutor
             val prompt = android.hardware.biometrics.BiometricPrompt.Builder(this)
@@ -319,14 +339,51 @@ class MainActivity : ComponentActivity() {
 
                     override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
                         // 1 = hardware not usable, 11 = no fingerprint saved, 12 = no sensor. Cancels stay silent.
-                        if (errorCode == 1 || errorCode == 11 || errorCode == 12) {
-                            android.widget.Toast.makeText(this@MainActivity, "Fingerprint is not ready on this phone. Use your PIN.", android.widget.Toast.LENGTH_LONG).show()
-                        }
+                        if (errorCode == 1 || errorCode == 11 || errorCode == 12) fingerprintNotReady()
                     }
                 },
             )
         } catch (_: Exception) {
-            android.widget.Toast.makeText(this, "Fingerprint is not ready on this phone. Use your PIN.", android.widget.Toast.LENGTH_LONG).show()
+            fingerprintNotReady()
+        }
+    }
+
+    /** Android 8: the older fingerprint API has no window of its own, so a short note asks the person to touch the sensor. */
+    @Suppress("DEPRECATION")
+    private fun askFingerprintOld(onOk: () -> Unit) {
+        try {
+            val fm = getSystemService(android.hardware.fingerprint.FingerprintManager::class.java)
+            if (fm == null || !fm.isHardwareDetected || !fm.hasEnrolledFingerprints()) {
+                fingerprintNotReady()
+                return
+            }
+            fpSignal?.cancel()
+            val signal = android.os.CancellationSignal()
+            fpSignal = signal
+            android.widget.Toast.makeText(this, "Touch the fingerprint sensor", android.widget.Toast.LENGTH_SHORT).show()
+            fm.authenticate(
+                null, signal, 0,
+                object : android.hardware.fingerprint.FingerprintManager.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: android.hardware.fingerprint.FingerprintManager.AuthenticationResult?) {
+                        fpSignal = null
+                        onOk()
+                    }
+
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+                        // 5 = cancelled by us. Too many wrong touches lock the sensor for a while (7, 9).
+                        if (errorCode == 7 || errorCode == 9) {
+                            android.widget.Toast.makeText(this@MainActivity, "Too many tries. Use your PIN.", android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    }
+
+                    override fun onAuthenticationFailed() {
+                        android.widget.Toast.makeText(this@MainActivity, "Fingerprint not recognised", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                },
+                null,
+            )
+        } catch (_: Exception) {
+            fingerprintNotReady()
         }
     }
 
@@ -359,6 +416,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        fpSignal?.cancel()
+        fpSignal = null
         super.onStop()
         if (!unlocking) vm.changeVault(false)
         stoppedAt = SystemClock.elapsedRealtime()
