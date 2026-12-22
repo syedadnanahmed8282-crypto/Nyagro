@@ -58,7 +58,7 @@ fun PrimaryButton(
                 scaleY = pressScale
                 alpha = fade
             }
-            .shadow(14.dp, shape, clip = false, ambientColor = Color(0x331573CF), spotColor = Color(0x661573CF))
+            .shadow(14.dp, shape, clip = false, ambientColor = Color(0x332C6396), spotColor = Color(0x662C6396))
             .clip(shape)
             .background(Brush.verticalGradient(listOf(NyagroColors.ButtonTop, NyagroColors.ButtonBottom)))
             .border(1.dp, Brush.verticalGradient(listOf(Color(0x66FFFFFF), Color.Transparent)), shape)

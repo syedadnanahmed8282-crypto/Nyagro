@@ -124,9 +124,9 @@ fun FileDetails(
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    NIcon(IconKind.Lock, Color(0xFF0B3A66), Modifier.size(14.dp))
+                    NIcon(IconKind.Lock, Color(0xFF16324F), Modifier.size(14.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Decrypted on this phone only", color = Color(0xFF0B3A66), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text("Decrypted on this phone only", color = Color(0xFF16324F), fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
             }
             Spacer(Modifier.height(18.dp))
@@ -142,7 +142,7 @@ fun FileDetails(
             Spacer(Modifier.height(14.dp))
             val card = RoundedCornerShape(22.dp)
             Column(
-                Modifier.fillMaxWidth().clip(card).background(Color.White).border(1.dp, Color(0xFFE3EEF9), card).padding(horizontal = 18.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth().clip(card).background(Color.White).border(1.dp, Color(0xFFE4EEF8), card).padding(horizontal = 18.dp, vertical = 6.dp),
             ) {
                 KeyValue("Folder", when {
                     file.folder.isEmpty() -> "Home"
@@ -160,7 +160,7 @@ fun FileDetails(
                 Modifier
                     .fillMaxWidth()
                     .clip(card)
-                    .background(Color(0xFFF4F9FF))
+                    .background(Color(0xFFF3F8FE))
                     .drawBehind {
                         drawRoundRect(
                             dash, cornerRadius = CornerRadius(22.dp.toPx()),
@@ -169,7 +169,7 @@ fun FileDetails(
                     }
                     .padding(horizontal = 18.dp, vertical = 12.dp),
             ) {
-                Text("What Telegram can see", color = Color(0xFF0B3A66), fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                Text("What Telegram can see", color = Color(0xFF16324F), fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth()) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -192,10 +192,10 @@ private fun ActionTile(label: String, icon: IconKind, tint: Color, modifier: Mod
     Column(
         modifier
             .height(62.dp)
-            .shadow(6.dp, shape, clip = false, ambientColor = Color(0x1F1573CF), spotColor = Color(0x331573CF))
+            .shadow(6.dp, shape, clip = false, ambientColor = Color(0x1F2C6396), spotColor = Color(0x332C6396))
             .clip(shape)
             .background(Color.White)
-            .border(1.dp, Color(0xFFE3EEF9), shape)
+            .border(1.dp, Color(0xFFE4EEF8), shape)
             .clickable { onClick() },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

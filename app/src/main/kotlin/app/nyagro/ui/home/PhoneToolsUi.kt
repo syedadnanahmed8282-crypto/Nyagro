@@ -346,7 +346,7 @@ private fun AnalyzerScreen(onBack: () -> Unit, open: (String) -> Unit) {
                 color = NyagroColors.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, letterSpacing = (-0.5).sp,
             )
             Spacer(Modifier.height(12.dp))
-            Bar(pct / 100f, if (pct >= 90) listOf(Color(0xFFF27A72), Color(0xFFD6453D)) else listOf(Color(0xFF4AA8F0), NyagroColors.Sky600))
+            Bar(pct / 100f, if (pct >= 90) listOf(Color(0xFFF27A72), Color(0xFFD6453D)) else listOf(Color(0xFF5AA3DE), NyagroColors.Sky600))
             Spacer(Modifier.height(8.dp))
             Text(
                 "${ByteFormat.size(free)} free" + if (pct >= 90) " · almost full" else "",
@@ -361,15 +361,15 @@ private fun AnalyzerScreen(onBack: () -> Unit, open: (String) -> Unit) {
             val sums = PhoneKind.entries.associateWith { k -> r.files.filter { it.kind == k }.sumOf { it.size } }
             val hiddenSize = r.hidden.sumOf { it.size }
             Column(Modifier.fillMaxWidth().raised(RoundedCornerShape(22.dp), 12.dp).padding(horizontal = 16.dp, vertical = 6.dp)) {
-                TypeRow("Images", sums[PhoneKind.Images] ?: 0L, total, Color(0xFF1573CF))
-                TypeRow("Videos", sums[PhoneKind.Videos] ?: 0L, total, Color(0xFF4AA8F0))
+                TypeRow("Images", sums[PhoneKind.Images] ?: 0L, total, Color(0xFF2A6AA3))
+                TypeRow("Videos", sums[PhoneKind.Videos] ?: 0L, total, Color(0xFF5AA3DE))
                 TypeRow("Audio", sums[PhoneKind.Audio] ?: 0L, total, Color(0xFFF08A3E))
                 if (!PhoneAccess.mediaOnly()) {
-                    TypeRow("Docs", sums[PhoneKind.Docs] ?: 0L, total, Color(0xFF2E90E8))
+                    TypeRow("Docs", sums[PhoneKind.Docs] ?: 0L, total, Color(0xFF5C98CC))
                     TypeRow("Apps (APK files)", sums[PhoneKind.Apps] ?: 0L, total, Color(0xFF8E7CE8))
                     TypeRow("Archives", sums[PhoneKind.Archives] ?: 0L, total, Color(0xFFE0A82E))
-                    TypeRow("Other", sums[PhoneKind.Other] ?: 0L, total, Color(0xFF7C8DA1))
-                    TypeRow("Hidden", hiddenSize, total, Color(0xFF5B6B7E))
+                    TypeRow("Other", sums[PhoneKind.Other] ?: 0L, total, Color(0xFF5F748A))
+                    TypeRow("Hidden", hiddenSize, total, Color(0xFF5F748A))
                 }
             }
             Text(
@@ -743,7 +743,7 @@ fun PhoneStorageSection(onOpen: () -> Unit) {
             Text("${ByteFormat.size(used)} of ${ByteFormat.size(total)}", color = NyagroColors.Muted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         }
         Spacer(Modifier.height(10.dp))
-        Bar(pct / 100f, if (pct >= 90) listOf(Color(0xFFF27A72), Color(0xFFD6453D)) else listOf(Color(0xFF4AA8F0), NyagroColors.Sky600))
+        Bar(pct / 100f, if (pct >= 90) listOf(Color(0xFFF27A72), Color(0xFFD6453D)) else listOf(Color(0xFF5AA3DE), NyagroColors.Sky600))
         if (!granted) {
             Spacer(Modifier.height(8.dp))
             Text("Tap to see what fills it. This asks for access to your files.", color = NyagroColors.Muted, fontSize = 12.sp)
