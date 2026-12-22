@@ -65,10 +65,10 @@ import app.nyagro.ui.theme.raised
 import kotlinx.coroutines.launch
 
 private const val PAGES = 4
-private val Blue = Color(0xFF2A6AA3)
+private val Blue = Color(0xFF2F6FAE)
 private val Ink = Color(0xFF16324F)
 private val Muted = Color(0xFF5F748A)
-private val Track = Color(0xFFD5E5F5)
+private val Track = Color(0xFFC8DBEC)
 
 /** Gradient round button shared with the permission screen. */
 @Composable
@@ -78,7 +78,7 @@ fun RoundNextButton(onClick: () -> Unit) {
             .size(64.dp)
             .shadow(16.dp, RoundedCornerShape(32.dp), clip = false, ambientColor = Color(0x662C6396), spotColor = Color(0x992C6396))
             .clip(RoundedCornerShape(32.dp))
-            .background(Brush.verticalGradient(listOf(Color(0xFF3578B5), Color(0xFF285C8F))))
+            .background(Brush.verticalGradient(listOf(Color(0xFF4A88C2), Color(0xFF285C8F))))
             .clickable { onClick() },
         contentAlignment = Alignment.Center,
     ) { NIcon(IconKind.Arrow, Color.White, Modifier.size(26.dp)) }
@@ -141,7 +141,7 @@ fun OnboardingScreen(onFinished: () -> Unit) {
                     val on = pager.currentPage == i
                     Box(
                         Modifier.height(7.dp).width(if (on) 28.dp else 7.dp).clip(RoundedCornerShape(4.dp))
-                            .background(if (on) Blue else Color(0xFFC9DFF4)),
+                            .background(if (on) Blue else Color(0xFFBCD3E8)),
                     )
                 }
             }
@@ -190,7 +190,7 @@ private fun PageBackup(active: Boolean) {
             NIcon(IconKind.Lock, Blue, Modifier.size(15.dp))
             Spacer(Modifier.width(6.dp))
             Text("Encrypting and backing up", color = Ink, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            Text("1/3", color = Blue, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Text("1/4", color = Blue, fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }
         MiniRow("image/jpeg", "Trip.jpg") {
             Column(Modifier.weight(1f)) {
@@ -264,7 +264,7 @@ private fun PageSearch() {
                     .height(32.dp)
                     .then(if (on) Modifier.shadow(8.dp, RoundedCornerShape(16.dp), clip = false, ambientColor = Color(0x552C6396), spotColor = Color(0x882C6396)) else Modifier)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(if (on) Brush.verticalGradient(listOf(Color(0xFF3578B5), Color(0xFF285C8F))) else Brush.verticalGradient(listOf(Color.White, Color.White)))
+                    .background(if (on) Brush.verticalGradient(listOf(Color(0xFF4A88C2), Color(0xFF285C8F))) else Brush.verticalGradient(listOf(Color.White, Color.White)))
                     .then(if (on) Modifier else Modifier.border(1.dp, Color(0xFFE1EDF8), RoundedCornerShape(16.dp)))
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
