@@ -52,6 +52,12 @@
             android:screenOrientation="sensorLandscape"
             android:theme="@style/Theme.Nyagro" />
 
+        <activity
+            android:name=".CrashReportActivity"
+            android:exported="false"
+            android:process=":crash"
+            android:theme="@style/Theme.Nyagro" />
+
         <service
             android:name=".transfer.TransferService"
             android:exported="false"

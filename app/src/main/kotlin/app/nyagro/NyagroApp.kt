@@ -1,6 +1,7 @@
 package app.nyagro
 
 import android.app.Application
+import android.content.Intent
 import androidx.lifecycle.ViewModelStore
 
 class NyagroApp : Application() {
@@ -13,5 +14,38 @@ class NyagroApp : Application() {
 
     fun releaseViewModels() {
         viewModels.clear()
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        installCrashReport()
+    }
+
+    /**
+     * Temporary helper: if the app crashes, show where (error class names and code lines only, never the
+     * error text, so no file names or personal data) on a plain screen so it can be copied and sent.
+     */
+    private fun installCrashReport() {
+        val old = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, e ->
+            try {
+                val sb = StringBuilder()
+                var t: Throwable? = e
+                var depth = 0
+                while (t != null && depth < 5) {
+                    sb.append(if (depth == 0) "" else "Caused by: ").append(t.javaClass.name).append('\n')
+                    t.stackTrace.take(25).forEach { sb.append("  at ").append(it.toString()).append('\n') }
+                    t = t.cause
+                    depth++
+                }
+                val i = Intent(this, CrashReportActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                    .putExtra("trace", "thread=" + thread.name + "\n" + sb.toString())
+                startActivity(i)
+                Thread.sleep(400)
+            } catch (_: Throwable) {
+            }
+            old?.uncaughtException(thread, e)
+        }
     }
 }
