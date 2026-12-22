@@ -360,9 +360,9 @@ fun FilesTab(
         Box(
             Modifier
                 .size(58.dp)
-                .shadow(14.dp, fabShape, clip = false, ambientColor = Color(0x661573CF), spotColor = Color(0x991573CF))
+                .shadow(14.dp, fabShape, clip = false, ambientColor = Color(0x662C6396), spotColor = Color(0x992C6396))
                 .clip(fabShape)
-                .background(Brush.verticalGradient(listOf(Color(0xFF4AA8F0), NyagroColors.Sky600)))
+                .background(Brush.verticalGradient(listOf(Color(0xFF5AA3DE), NyagroColors.Sky600)))
                 .clickable(onClickLabel = "Add") { fabMenu = true },
             contentAlignment = Alignment.Center,
         ) { Text("+", color = Color.White, fontWeight = FontWeight.Medium, fontSize = 32.sp) }
@@ -631,7 +631,7 @@ internal fun VaultCard(open: Boolean, count: Int, onClick: () -> Unit) {
             .fillMaxWidth()
             .height(72.dp)
             .clip(shape)
-            .background(Brush.linearGradient(listOf(Color(0xFF16385C), Color(0xFF0B2540))))
+            .background(Brush.linearGradient(listOf(Color(0xFF16385C), Color(0xFF16324F))))
             .clickable { onClick() }
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -692,7 +692,7 @@ private fun FileActionSheet(
                     .fillMaxWidth()
                     .heightIn(max = 620.dp)
                     .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                    .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF4F9FF))))
+                    .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF3F8FE))))
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
                     .navigationBarsPadding()
                     .verticalScroll(rememberScrollState())

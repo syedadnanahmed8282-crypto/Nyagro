@@ -222,7 +222,7 @@ private fun PhoneStep(error: String?, onEdit: () -> Unit, onSubmit: (String) -> 
                     .height(62.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .background(Color.White)
-                    .border(1.dp, Color(0xFFE3EEF9), RoundedCornerShape(18.dp))
+                    .border(1.dp, Color(0xFFE4EEF8), RoundedCornerShape(18.dp))
                     .clickable { picking = true }
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -237,7 +237,7 @@ private fun PhoneStep(error: String?, onEdit: () -> Unit, onSubmit: (String) -> 
                 Modifier
                     .weight(1f)
                     .height(62.dp)
-                    .border(4.dp, Color(0xFFE3F1FF), RoundedCornerShape(18.dp))
+                    .border(4.dp, Color(0xFFDCEAF8), RoundedCornerShape(18.dp))
                     .padding(4.dp)
                     .clip(RoundedCornerShape(15.dp))
                     .background(Color.White)
