@@ -425,7 +425,7 @@ private fun NavPill(current: Tab, onSelect: (Tab) -> Unit) {
             .height(70.dp)
             .shadow(22.dp, shape, clip = false, ambientColor = Color(0x552C6396), spotColor = Color(0x882C6396))
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(Color(0xF5FFFFFF), Color(0xE6F0F7FF))))
+            .background(Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFEEF5FC))))
             .border(1.dp, Color(0xE6C8DEF4), shape)
             .padding(horizontal = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),

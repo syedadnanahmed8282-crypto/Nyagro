@@ -30,7 +30,7 @@ fun Modifier.raised(
         ambientColor = Color(0x242C6396),
         spotColor = Color(0x3D2C6396),
     )
-    .background(Brush.verticalGradient(listOf(Color(0xE0FFFFFF), Color(0xA6EEF6FF))), shape)
+    .background(Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFEDF5FD))), shape)
     .border(1.dp, Brush.verticalGradient(listOf(Color(0xF2FFFFFF), Color(0x80FFFFFF))), shape)
 
 enum class PageKind { Blobs, Top }

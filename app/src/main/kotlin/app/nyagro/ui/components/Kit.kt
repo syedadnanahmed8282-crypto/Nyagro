@@ -426,8 +426,8 @@ fun PillChip(label: String, selected: Boolean, onClick: () -> Unit) {
         fontSize = 13.sp,
         modifier = Modifier
             .clip(shape)
-            .background(if (selected) NyagroColors.Sky100 else Color.White, shape)
-            .border(1.dp, if (selected) Color.Transparent else Color(0xFFD4E6F8), shape)
+            .background(if (selected) Brush.verticalGradient(listOf(Color(0xFF4A88C2), Color(0xFF285C8F))) else Brush.verticalGradient(listOf(Color.White, Color(0xFFEAF3FC))), shape)
+            .border(1.dp, if (selected) Color(0x66FFFFFF) else Color(0xFFDCE9F6), shape)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClick() }
             .padding(horizontal = 14.dp, vertical = 8.dp),
     )

@@ -177,18 +177,8 @@ fun HomeTab(
         }
         Spacer(Modifier.height(16.dp))
 
-        // Storage card with two stacked layers behind it for depth.
-        Box(Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
-            Box(
-                Modifier.align(Alignment.BottomCenter).offset(y = 20.dp).fillMaxWidth().padding(horizontal = 30.dp).height(60.dp)
-                    .shadow(10.dp, RoundedCornerShape(26.dp), clip = false, ambientColor = Color(0x332C6396), spotColor = Color(0x4D2C6396))
-                    .clip(RoundedCornerShape(26.dp)).background(Brush.verticalGradient(listOf(Color(0xFFDCEBFA), Color(0xFFCFE3F7)))),
-            )
-            Box(
-                Modifier.align(Alignment.BottomCenter).offset(y = 10.dp).fillMaxWidth().padding(horizontal = 15.dp).height(60.dp)
-                    .shadow(10.dp, RoundedCornerShape(26.dp), clip = false, ambientColor = Color(0x332C6396), spotColor = Color(0x4D2C6396))
-                    .clip(RoundedCornerShape(26.dp)).background(Brush.verticalGradient(listOf(Color(0xFFEAF4FE), Color(0xFFDDEBFA)))),
-            )
+        // Storage card (no stacked layers behind it).
+        Box(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
             val heroShape = RoundedCornerShape(28.dp)
             Box(
                 Modifier
