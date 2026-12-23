@@ -89,6 +89,8 @@ import app.nyagro.ui.components.IconChip
 import app.nyagro.ui.components.RoundIconButton
 import app.nyagro.ui.theme.GlassButton
 import app.nyagro.ui.theme.glass
+import app.nyagro.ui.theme.riseIn
+import app.nyagro.ui.theme.floating
 
 @Composable
 fun LoginScreen(
@@ -157,7 +159,7 @@ private fun StepPill(text: String) {
 @Composable
 private fun BrandRow(step: String) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        NyagroLogoTile(44.dp)
+        Box(Modifier.floating(4.dp)) { NyagroLogoTile(44.dp) }
         Spacer(Modifier.width(12.dp))
         Text("Nyagro", color = LoginInk, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
         StepPill(step)
@@ -270,14 +272,15 @@ private fun PhoneStep(error: String?, onEdit: () -> Unit, onSubmit: (String) -> 
     Column {
         BrandRow("Step 1 of 3")
         Spacer(Modifier.height(24.dp))
-        Text("Welcome to\nNyagro", color = LoginInk, fontWeight = FontWeight.ExtraBold, fontSize = 34.sp, lineHeight = 40.sp, letterSpacing = (-1).sp)
+        Text("Welcome to\nNyagro", color = LoginInk, fontWeight = FontWeight.ExtraBold, fontSize = 34.sp, lineHeight = 40.sp, letterSpacing = (-1).sp, modifier = Modifier.riseIn(100))
         Spacer(Modifier.height(10.dp))
         Text(
-            "Sign in with Telegram. Every file is encrypted on this phone before it is stored.",
+            modifier = Modifier.riseIn(200),
+            text = "Sign in with Telegram. Every file is encrypted on this phone before it is stored.",
             color = LoginSecondary, fontSize = 15.sp, lineHeight = 23.sp,
         )
         Spacer(Modifier.height(22.dp))
-        Column(Modifier.fillMaxWidth().glass().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxWidth().riseIn(250).glass().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Overline("Phone number")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Fld(Modifier.clickable { picking = true }, focused = false, bad = false, padH = 12.dp) {
@@ -320,7 +323,7 @@ private fun PhoneStep(error: String?, onEdit: () -> Unit, onSubmit: (String) -> 
             )
         }
         Spacer(Modifier.height(22.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.riseIn(400), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             TrustRow(IconKind.Shield, Color(0xFF2F6A5E), Color(0xFFD7EAE4), "Private by design.", "Only you hold the key.")
             TrustRow(IconKind.Folder, Color(0xFF51499A), Color(0xFFE3E0F0), "Your own channel.", "Stored in your Telegram account.")
         }
@@ -416,7 +419,7 @@ private fun CodeStep(phone: String, error: String?, onEdit: () -> Unit, onSubmit
     Column {
         BackRow("Step 2 of 3", onBack)
         Spacer(Modifier.height(30.dp))
-        IconChip(IconKind.Phone, Color(0xFF2A6AA3), Color(0xFFDCEAF8), size = 64.dp, iconSize = 30.dp, radius = 21.dp, bg2 = Color(0xFFC5DBF1))
+        Box(Modifier.floating()) { IconChip(IconKind.Phone, Color(0xFF2A6AA3), Color(0xFFDCEAF8), size = 64.dp, iconSize = 30.dp, radius = 21.dp, bg2 = Color(0xFFC5DBF1)) }
         Spacer(Modifier.height(20.dp))
         Text("Enter the code", color = LoginInk, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, lineHeight = 34.sp, letterSpacing = (-0.6).sp)
         Spacer(Modifier.height(8.dp))
@@ -425,7 +428,7 @@ private fun CodeStep(phone: String, error: String?, onEdit: () -> Unit, onSubmit
             color = LoginSecondary, fontSize = 15.sp, lineHeight = 23.sp,
         )
         Spacer(Modifier.height(24.dp))
-        Column(Modifier.fillMaxWidth().glass().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.fillMaxWidth().riseIn(200).glass().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             val boxes = maxOf(5, text.length)
             BasicTextField(
                 value = text,
@@ -492,7 +495,7 @@ private fun PasswordStep(hint: String, error: String?, onEdit: () -> Unit, onSub
     Column {
         BackRow("Step 3 of 3", onBack)
         Spacer(Modifier.height(30.dp))
-        IconChip(IconKind.Lock, Color(0xFF51499A), Color(0xFFE3E0F0), size = 64.dp, iconSize = 30.dp, radius = 21.dp, bg2 = Color(0xFFD3CEEA))
+        Box(Modifier.floating()) { IconChip(IconKind.Lock, Color(0xFF51499A), Color(0xFFE3E0F0), size = 64.dp, iconSize = 30.dp, radius = 21.dp, bg2 = Color(0xFFD3CEEA)) }
         Spacer(Modifier.height(20.dp))
         Text("Two-step password", color = LoginInk, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, lineHeight = 34.sp, letterSpacing = (-0.6).sp)
         Spacer(Modifier.height(8.dp))
@@ -501,7 +504,7 @@ private fun PasswordStep(hint: String, error: String?, onEdit: () -> Unit, onSub
             color = LoginSecondary, fontSize = 15.sp, lineHeight = 23.sp,
         )
         Spacer(Modifier.height(24.dp))
-        Column(Modifier.fillMaxWidth().glass().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.fillMaxWidth().riseIn(200).glass().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Overline("Password")
             Fld(Modifier.fillMaxWidth(), focused = true, bad = error != null) {
                 BasicTextField(

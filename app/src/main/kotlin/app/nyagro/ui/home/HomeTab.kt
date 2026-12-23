@@ -64,6 +64,7 @@ import app.nyagro.ui.components.SectionLabel
 import app.nyagro.ui.components.typeStyle
 import app.nyagro.ui.theme.NyagroColors
 import app.nyagro.ui.theme.raised
+import app.nyagro.ui.theme.riseIn
 import java.text.DateFormat
 import java.util.Calendar
 import java.util.Date
@@ -141,7 +142,7 @@ fun HomeTab(
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp)) {
-        Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(52.dp).riseIn(0), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(greeting(), color = NyagroColors.Muted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 16.sp)
                 Text(first, color = NyagroColors.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.9).sp, maxLines = 1)
@@ -164,6 +165,7 @@ fun HomeTab(
         Row(
             Modifier
                 .fillMaxWidth()
+                .riseIn(80)
                 .height(48.dp)
                 .clip(RoundedCornerShape(24.dp))
                 .background(Brush.verticalGradient(listOf(Color(0xFFE3F0FD), Color(0xFFEEF6FF))))
@@ -178,7 +180,7 @@ fun HomeTab(
         Spacer(Modifier.height(16.dp))
 
         // Storage card (no stacked layers behind it).
-        Box(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+        Box(Modifier.fillMaxWidth().riseIn(160).padding(bottom = 4.dp)) {
             val heroShape = RoundedCornerShape(26.dp)
             Box(
                 Modifier
@@ -254,19 +256,19 @@ fun HomeTab(
                 Spacer(Modifier.weight(1f))
             }
         }
-        if (vaultAvailable) VaultCard(vaultOpen, vaultCount, onOpenVault)
+        if (vaultAvailable) Box(Modifier.riseIn(400)) { VaultCard(vaultOpen, vaultCount, onOpenVault) }
 
         SectionLabel("Library")
-        Column(Modifier.fillMaxWidth().raised(RoundedCornerShape(22.dp), 12.dp).clip(RoundedCornerShape(22.dp))) {
-            LibraryRow(IconKind.Image, "Photos & videos", "$photoCount photos · $videoCount videos", onOpenGallery)
+        Column(Modifier.fillMaxWidth().riseIn(500).raised(RoundedCornerShape(22.dp), 12.dp).clip(RoundedCornerShape(22.dp))) {
+            LibraryRow(IconKind.Image, "Photos & videos", "$photoCount photos · $videoCount videos", 0, onOpenGallery)
             LibraryDivider()
-            LibraryRow(IconKind.Shield, "People", "Faces in photos on this phone", onOpenPeople)
+            LibraryRow(IconKind.Shield, "People", "Faces in photos on this phone", 1, onOpenPeople)
             LibraryDivider()
-            LibraryRow(IconKind.CloudUp, "Folder sync", "Keep phone folders and your cloud in sync", onOpenSync)
+            LibraryRow(IconKind.CloudUp, "Folder sync", "Keep phone folders and your cloud in sync", 2, onOpenSync)
             LibraryDivider()
-            LibraryRow(IconKind.Music, "Music", "On this phone and in your cloud", onOpenMusic)
+            LibraryRow(IconKind.Music, "Music", "On this phone and in your cloud", 3, onOpenMusic)
             LibraryDivider()
-            LibraryRow(IconKind.Star, "Starred", if (starredCount == 1) "1 file" else "$starredCount files", onOpenStarred)
+            LibraryRow(IconKind.Star, "Starred", if (starredCount == 1) "1 file" else "$starredCount files", 4, onOpenStarred)
         }
 
         Spacer(Modifier.height(18.dp))
@@ -347,14 +349,21 @@ private fun QuickAction(label: String, icon: IconKind, modifier: Modifier = Modi
 @Composable
 private fun HomeFolder(path: String, count: Int, modifier: Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(22.dp)
+    val tones = listOf(
+        Triple(Color(0xFF2A6AA3), Color(0xFFDCEAF8), Color(0xFFC5DBF1)),
+        Triple(Color(0xFF2F6A5E), Color(0xFFD7EAE4), Color(0xFFC3DED5)),
+        Triple(Color(0xFF51499A), Color(0xFFE3E0F0), Color(0xFFD3CEEA)),
+        Triple(Color(0xFF86583A), Color(0xFFF0E1D4), Color(0xFFE6D0BE)),
+    )
+    val tone = tones[(path.hashCode() and 0x7fffffff) % tones.size]
     Column(
-        modifier.height(104.dp).raised(shape, 12.dp).clip(shape).clickable { onClick() }.padding(14.dp),
+        modifier.height(92.dp).raised(shape, 12.dp).clip(shape).clickable { onClick() }.padding(14.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Box(
-            Modifier.size(34.dp).clip(RoundedCornerShape(17.dp)).background(Brush.verticalGradient(listOf(Color(0xFFF3F9FF), Color(0xFFC9E2FB)))),
+            Modifier.size(34.dp).clip(RoundedCornerShape(17.dp)).background(Brush.linearGradient(listOf(tone.second, tone.third))),
             contentAlignment = Alignment.Center,
-        ) { NIcon(IconKind.Folder, NyagroColors.Sky600, Modifier.size(19.dp)) }
+        ) { NIcon(IconKind.Folder, tone.first, Modifier.size(19.dp)) }
         Column {
             Text(path, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
             Text(if (count == 1) "1 file" else "$count files", color = NyagroColors.Muted, fontSize = 12.sp)
@@ -366,7 +375,7 @@ private fun HomeFolder(path: String, count: Int, modifier: Modifier, onClick: ()
 private fun NewFolderTile(modifier: Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(22.dp)
     Column(
-        modifier.height(104.dp).clip(shape).background(Color(0x99EDF6FF)).border(1.5.dp, Color(0xFFB9D6F2), shape).clickable { onClick() },
+        modifier.height(92.dp).clip(shape).background(Color(0x66FFFFFF)).border(1.5.dp, Color(0xFF9CC3E8), shape).clickable { onClick() },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -396,12 +405,12 @@ private fun VaultRow(open: Boolean, count: Int, onClick: () -> Unit) {
 }
 
 @Composable
-private fun LibraryRow(icon: IconKind, title: String, sub: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(64.dp).clickable { onClick() }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.size(38.dp).clip(RoundedCornerShape(19.dp)).background(Brush.verticalGradient(listOf(Color(0xFFF3F9FF), Color(0xFFC9E2FB)))),
-            contentAlignment = Alignment.Center,
-        ) { NIcon(icon, NyagroColors.Sky600, Modifier.size(20.dp)) }
+private fun LibraryRow(icon: IconKind, title: String, sub: String, tone: Int, onClick: () -> Unit) {
+    val fg = listOf(Color(0xFF86583A), Color(0xFF51499A), Color(0xFF2F6A5E), Color(0xFF2A6AA3), Color(0xFF6F5E22))[tone]
+    val bg = listOf(Color(0xFFF0E1D4), Color(0xFFE3E0F0), Color(0xFFD7EAE4), Color(0xFFDCEAF8), Color(0xFFEEE7D1))[tone]
+    val bg2 = listOf(Color(0xFFE6D0BE), Color(0xFFD3CEEA), Color(0xFFC3DED5), Color(0xFFC5DBF1), Color(0xFFE0D6B0))[tone]
+    Row(Modifier.fillMaxWidth().height(64.dp).clickable { onClick() }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconChip(icon, fg, bg, size = 40.dp, iconSize = 20.dp, radius = 13.dp, bg2 = bg2, lifted = false)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)

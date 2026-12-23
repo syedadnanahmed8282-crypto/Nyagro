@@ -256,26 +256,47 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (prefs.recoveryConfirmed) {
             proceedAfterRecovery()
         } else {
-            // A new phone: look for storage this Telegram account already has before making a new one.
-            val existing = try {
-                Restorer(client).findHeader()
+            checkExistingStorage(client)
+        }
+    }
+
+    /**
+     * A new phone: look for storage this Telegram account already has before making a new one.
+     * The look is tried a few times, because right after the app starts Telegram may not have loaded the chat list yet.
+     * A failed look must never fall through to a new recovery key: that would leave the old storage locked for good.
+     */
+    private suspend fun checkExistingStorage(client: TdClient) {
+        var existing: Restorer.Candidate? = null
+        var looked = false
+        for (attempt in 0 until 3) {
+            try {
+                existing = Restorer(client).findHeader()
+                looked = true
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                null
+                // try again below
             }
-            if (existing != null) {
-                pendingRestore = existing
-                _restore.value = RestoreState.AskKey()
-                stage = Stage.Restore
-                return
-            }
-            try {
-                prepareRecovery()
-                stage = Stage.Recovery
-            } catch (e: Exception) {
-                _auth.value = AuthState.Unsupported("recovery key: ${e.message}")
-            }
+            if (existing != null) break
+            if (attempt < 2) delay(2000)
+        }
+        if (existing != null) {
+            pendingRestore = existing
+            _restore.value = RestoreState.AskKey()
+            stage = Stage.Restore
+            return
+        }
+        if (!looked) {
+            pendingRestore = null
+            _restore.value = RestoreState.Failed("Could not check your Telegram account for existing storage. Check the internet and try again.")
+            stage = Stage.Restore
+            return
+        }
+        try {
+            prepareRecovery()
+            stage = Stage.Recovery
+        } catch (e: Exception) {
+            _auth.value = AuthState.Unsupported("recovery key: ${e.message}")
         }
     }
 
@@ -477,7 +498,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun retryRestoreFiles() {
-        if (pendingRestore == null || _restore.value is RestoreState.Reading) return
+        if (_restore.value is RestoreState.Reading) return
+        if (pendingRestore == null) {
+            // The earlier look for existing storage failed: look again.
+            val client = td ?: return
+            _restore.value = RestoreState.Reading(0)
+            viewModelScope.launch { checkExistingStorage(client) }
+            return
+        }
         _restore.value = RestoreState.Reading(0)
         viewModelScope.launch { importRestoredFiles() }
     }

@@ -40,6 +40,9 @@ import app.nyagro.ui.components.NIcon
 import app.nyagro.ui.components.IconChip
 import app.nyagro.ui.theme.GlassButton
 import app.nyagro.ui.theme.glass
+import app.nyagro.ui.theme.riseIn
+import app.nyagro.ui.theme.floating
+import app.nyagro.ui.theme.popIn
 import androidx.compose.ui.text.style.TextAlign
 import app.nyagro.ui.theme.PageKind
 import app.nyagro.ui.theme.pageBackground
@@ -65,7 +68,7 @@ fun PermissionScreen(onDone: () -> Unit) {
         ) {
             Spacer(Modifier.height(40.dp))
             // glass tile with a sand folder chip and a small mint lock chip
-            Box(Modifier.size(width = 240.dp, height = 220.dp)) {
+            Box(Modifier.size(width = 240.dp, height = 220.dp).floating()) {
                 Box(
                     Modifier.offset(20.dp, 20.dp).size(width = 200.dp, height = 170.dp).glass(48.dp),
                     contentAlignment = Alignment.Center,
@@ -78,23 +81,23 @@ fun PermissionScreen(onDone: () -> Unit) {
             }
             Spacer(Modifier.height(30.dp))
             Text(
-                "One last thing.", color = Color(0xFF16324F), fontWeight = FontWeight.ExtraBold, fontSize = 28.sp,
+                "One last thing.", modifier = Modifier.riseIn(150), color = Color(0xFF16324F), fontWeight = FontWeight.ExtraBold, fontSize = 28.sp,
                 lineHeight = 34.sp, letterSpacing = (-0.6).sp, textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(10.dp))
             Text(
                 "Allow access to your files so Nyagro can back up photos, videos and documents from this phone.",
                 color = Color(0xFF3F5A75), fontSize = 15.sp, lineHeight = 23.sp, textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 4.dp),
+                modifier = Modifier.riseIn(250).padding(horizontal = 4.dp),
             )
             Spacer(Modifier.height(28.dp))
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.fillMaxWidth().riseIn(400), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 InfoRow(IconKind.Check, Color(0xFF86583A), Color(0xFFF0E1D4), Color(0xFFE6D0BE), "Only what you choose is uploaded")
                 InfoRow(IconKind.Shield, Color(0xFF2F6A5E), Color(0xFFD7EAE4), Color(0xFFC3DED5), "Encrypted on this phone first")
             }
         }
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 44.dp),
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 44.dp).popIn(500),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {

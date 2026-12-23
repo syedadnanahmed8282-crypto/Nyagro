@@ -1,6 +1,24 @@
 package app.nyagro.ui.theme
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.composed
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
@@ -46,17 +64,25 @@ fun GlassButton(
     arrow: Boolean = true,
 ) {
     val shape = RoundedCornerShape(16.dp)
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        if (pressed && enabled && !loading) 0.96f else 1f,
+        spring(dampingRatio = 0.6f, stiffness = 500f),
+        label = "press",
+    )
     Row(
         modifier
             .fillMaxWidth()
             .height(54.dp)
+            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
             .clip(shape)
             .background(
                 if (enabled || loading) Brush.verticalGradient(listOf(Color(0xFF3578B5), Color(0xFF285C8F)))
                 else Brush.verticalGradient(listOf(Color(0xFFA9C3DA), Color(0xFF93AFC8))),
             )
             .border(1.dp, Color(0x66FFFFFF), shape)
-            .clickable(enabled = enabled && !loading) { onClick() },
+            .clickable(interactionSource = source, indication = null, enabled = enabled && !loading) { onClick() },
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -69,5 +95,46 @@ fun GlassButton(
                 NIcon(IconKind.Arrow, Color.White, Modifier.size(18.dp))
             }
         }
+    }
+}
+
+private val RiseEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+
+/** The design's ".rs": fades in and rises a little, once, after [delayMs]. */
+fun Modifier.riseIn(delayMs: Int = 0, distance: Dp = 14.dp): Modifier = composed {
+    val a = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay(delayMs.toLong())
+        a.animateTo(1f, tween(700, easing = RiseEase))
+    }
+    this.graphicsLayer {
+        alpha = a.value
+        translationY = (1f - a.value) * distance.toPx()
+    }
+}
+
+/** The design's ".fl": a slow float up and down, forever. */
+fun Modifier.floating(amount: Dp = 8.dp): Modifier = composed {
+    val t = rememberInfiniteTransition(label = "float")
+    val y by t.animateFloat(
+        initialValue = 0f,
+        targetValue = -1f,
+        animationSpec = infiniteRepeatable(tween(2750, easing = CubicBezierEasing(0.45f, 0f, 0.55f, 1f)), RepeatMode.Reverse),
+        label = "floatY",
+    )
+    this.graphicsLayer { translationY = y * amount.toPx() }
+}
+
+/** The design's ".pp" pop: scales in with a small overshoot. */
+fun Modifier.popIn(delayMs: Int = 0): Modifier = composed {
+    val a = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay(delayMs.toLong())
+        a.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessLow))
+    }
+    this.graphicsLayer {
+        alpha = a.value.coerceIn(0f, 1f)
+        scaleX = 0.6f + 0.4f * a.value
+        scaleY = 0.6f + 0.4f * a.value
     }
 }
