@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import app.nyagro.ui.components.AlertDialog
@@ -101,6 +102,7 @@ fun HomeTab(
     vaultAvailable: Boolean,
     vaultOpen: Boolean,
     starredCount: Int,
+    starredFiles: List<FileItem> = emptyList(),
     loadThumb: suspend (String) -> Bitmap?,
     onPick: (Uri, String) -> Unit,
     onCreateFolder: (String) -> Unit,
@@ -240,6 +242,25 @@ fun HomeTab(
             }
         }
 
+        if (starredFiles.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 10.dp, start = 4.dp), verticalAlignment = Alignment.Bottom) {
+                Text("STARRED", color = NyagroColors.Muted, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.8.sp, modifier = Modifier.weight(1f))
+                Text("See all", color = Color(0xFF2A6AA3), fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.clickable { onOpenStarred() })
+            }
+            Row(Modifier.fillMaxWidth().riseIn(240).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                starredFiles.forEach { f ->
+                    Text(
+                        f.name, color = Color(0xFF2A6AA3), fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1,
+                        modifier = Modifier
+                            .height(34.dp)
+                            .raised(RoundedCornerShape(17.dp), 6.dp)
+                            .clip(RoundedCornerShape(17.dp))
+                            .clickable { onOpenFile(f) }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        }
         Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 10.dp, start = 4.dp), verticalAlignment = Alignment.Bottom) {
             Text("FOLDERS", color = NyagroColors.Muted, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.8.sp)
             Spacer(Modifier.width(6.dp))

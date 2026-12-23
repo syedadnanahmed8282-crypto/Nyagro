@@ -79,6 +79,19 @@ import app.nyagro.ui.components.SectionLabel
 import app.nyagro.ui.components.typeStyle
 import app.nyagro.ui.theme.NyagroColors
 import app.nyagro.ui.theme.raised
+import app.nyagro.ui.theme.GlassHeader
+import app.nyagro.ui.theme.GlassList
+import app.nyagro.ui.theme.IbButton
+import app.nyagro.ui.theme.LrDivider
+import app.nyagro.ui.theme.LrRow
+import app.nyagro.ui.theme.SearchShell
+import app.nyagro.ui.theme.Tone
+import app.nyagro.ui.theme.ToneChip
+import app.nyagro.ui.theme.riseIn
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import java.text.DateFormat
 import java.util.Date
 
@@ -222,27 +235,18 @@ fun FilesTab(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
-        ScreenTitle("Cloud") {
-            RoundIconButton(IconKind.Search, "Search", { searchOpen = !searchOpen; if (!searchOpen) query = "" })
-            Box {
-                RoundIconButton(IconKind.Sort, "Sort", { sortMenu = true })
-                DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                    Sort.entries.forEach { s ->
-                        DropdownMenuItem(
-                            text = { Text(s.label, fontWeight = if (s == sort) FontWeight.Bold else FontWeight.Normal) },
-                            onClick = { sort = s; sortMenu = false },
-                        )
+        Box(Modifier.riseIn(0)) {
+            GlassHeader("Files") {
+                IbButton(IconKind.Search, "Search") { searchOpen = !searchOpen; if (!searchOpen) query = "" }
+                IbButton(if (grid) IconKind.Rows else IconKind.Grid, if (grid) "Show as list" else "Show as grid") { grid = !grid }
+                Box {
+                    IbButton(IconKind.More, "More") { moreMenu = true }
+                    DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
+                        DropdownMenuItem(text = { Text("New folder") }, onClick = { moreMenu = false; newFolder = true })
+                        DropdownMenuItem(text = { Text("Photos & videos") }, onClick = { moreMenu = false; onOpenGallery() })
+                        DropdownMenuItem(text = { Text("Transfers") }, onClick = { moreMenu = false; onOpenTransfers() })
+                        DropdownMenuItem(text = { Text("Trash") }, onClick = { moreMenu = false; onOpenTrash() })
                     }
-                }
-            }
-            RoundIconButton(if (grid) IconKind.Rows else IconKind.Grid, if (grid) "Show as list" else "Show as grid", { grid = !grid })
-            Box {
-                RoundIconButton(IconKind.More, "More", { moreMenu = true })
-                DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
-                    DropdownMenuItem(text = { Text("New folder") }, onClick = { moreMenu = false; newFolder = true })
-                    DropdownMenuItem(text = { Text("Photos & videos") }, onClick = { moreMenu = false; onOpenGallery() })
-                    DropdownMenuItem(text = { Text("Transfers") }, onClick = { moreMenu = false; onOpenTransfers() })
-                    DropdownMenuItem(text = { Text("Trash") }, onClick = { moreMenu = false; onOpenTrash() })
                 }
             }
         }
@@ -252,17 +256,46 @@ fun FilesTab(
         }
         if (searchOpen) {
             Spacer(Modifier.height(10.dp))
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text("Search all your files") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-            )
+            SearchShell(height = 48.dp) {
+                NIcon(IconKind.Search, Color(0xFF5F748A), Modifier.size(20.dp))
+                Spacer(Modifier.width(10.dp))
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) Text("Search all your files", color = Color(0xFF5F748A), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    BasicTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        textStyle = TextStyle(color = Color(0xFF16324F), fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+                        cursorBrush = SolidColor(Color(0xFF2A6AA3)),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
         }
         Spacer(Modifier.height(10.dp))
         if (!searching) Breadcrumb(path) { path = it }
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box {
+                Text(
+                    "Sorted by ${sort.label.lowercase()}", color = Color(0xFF5F748A), fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { sortMenu = true }.padding(vertical = 4.dp, horizontal = 2.dp),
+                )
+                DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                    Sort.entries.forEach { sm ->
+                        DropdownMenuItem(
+                            text = { Text(sm.label, fontWeight = if (sm == sort) FontWeight.Bold else FontWeight.Normal) },
+                            onClick = { sort = sm; sortMenu = false },
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            val n = (if (searching) 0 else childFolders.size) + shown.size
+            Text(if (n == 1) "1 item" else "$n items", color = Color(0xFF5F748A), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Spacer(Modifier.width(4.dp))
+            NIcon(IconKind.Sort, Color(0xFF5F748A), Modifier.size(16.dp))
+        }
         Spacer(Modifier.height(10.dp))
         if (!storageReady) {
             Spacer(Modifier.height(8.dp))
@@ -305,21 +338,34 @@ fun FilesTab(
                 if (vaultOpen) path = VAULT_FOLDER else { wantVault = true; onToggleVault() }
             }
         }
-        if (!searching && childFolders.isNotEmpty()) {
-            SectionLabel("Folders (${childFolders.size})")
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                (childFolders + listOf<String?>(null)).chunked(2).forEach { pair ->
+        val showFolders = !searching && childFolders.isNotEmpty()
+        when {
+            visibleFiles.isEmpty() && childFolders.isEmpty() -> Text("Nothing here yet. Tap + to add your first file.", color = Color(0xFF5F748A), fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(start = 4.dp))
+            shown.isEmpty() && !showFolders -> Text(if (searching) "No files match." else "No files in this folder.", color = Color(0xFF5F748A), fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(start = 4.dp))
+            grid -> Column(Modifier.riseIn(120), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val cells = (if (showFolders) childFolders.map { it as Any } else emptyList<Any>()) + shown.map { it as Any }
+                cells.chunked(2).forEach { pair ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        pair.forEach { f ->
-                            if (f == null) {
-                                NewFolderTile(Modifier.weight(1f)) { newFolder = true }
-                            } else {
-                                val count = visibleFiles.count { it.folder == f || it.folder.startsWith("$f/") }
-                                FolderCard(
-                                    f.substringAfterLast('/'), count,
-                                    onOpen = { path = f },
-                                    onRemove = if (count == 0 && f in emptyFolders) ({ onForgetFolder(f) }) else null,
-                                    modifier = Modifier.weight(1f),
+                        pair.forEach { cell ->
+                            if (cell is String) {
+                                val count = visibleFiles.count { it.folder == cell || it.folder.startsWith("$cell/") }
+                                GridCard(
+                                    cell.substringAfterLast('/'), if (count == 1) "1 file" else "$count files", Tone.Sky, IconKind.Folder,
+                                    null, null, false, Modifier.weight(1f), onOpen = { path = cell }, onMenu = null,
+                                )
+                            } else if (cell is FileItem) {
+                                val st = typeStyle(cell.mime)
+                                val tone = when {
+                                    cell.mime.startsWith("image/") -> Tone.Mint
+                                    cell.mime.startsWith("video/") -> Tone.Lilac
+                                    cell.mime.startsWith("audio/") -> Tone.Peach
+                                    cell.mime.contains("zip") || cell.mime.contains("compressed") -> Tone.Sand
+                                    else -> Tone.Sky
+                                }
+                                GridCard(
+                                    cell.name, ByteFormat.size(cell.size), tone, st.icon,
+                                    if (cell.hasThumb) cell.id else null, loadThumb, cell.id in starred, Modifier.weight(1f),
+                                    onOpen = { details = cell }, onMenu = { sheet = cell },
                                 )
                             }
                         }
@@ -327,29 +373,34 @@ fun FilesTab(
                     }
                 }
             }
-        }
-        SectionLabel(if (searching) "Results" else "Files")
-        when {
-            visibleFiles.isEmpty() && childFolders.isEmpty() -> Text("Nothing here yet. Tap + to add your first file.", style = MaterialTheme.typography.bodyMedium, color = NyagroColors.Muted)
-            shown.isEmpty() -> Text(if (searching) "No files match." else "No files in this folder.", style = MaterialTheme.typography.bodyMedium, color = NyagroColors.Muted)
-            grid -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                shown.chunked(3).forEach { rowFiles ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        rowFiles.forEach { f ->
-                            FileTile(f, loadThumb, f.id in starred, Modifier.weight(1f), onOpen = { details = f }, onMenu = { sheet = f })
-                        }
-                        repeat(3 - rowFiles.size) { Spacer(Modifier.weight(1f)) }
+            else -> GlassList(Modifier.riseIn(120)) {
+                var first = true
+                if (showFolders) {
+                    childFolders.forEach { f ->
+                        if (!first) LrDivider()
+                        first = false
+                        val count = visibleFiles.count { it.folder == f || it.folder.startsWith("$f/") }
+                        LrRow(
+                            f.substringAfterLast('/'), if (count == 1) "1 file" else "$count files",
+                            onClick = { path = f },
+                            chip = { ToneChip(IconKind.Folder, Tone.Sky) },
+                            trailing = {
+                                if (count == 0 && f in emptyFolders) {
+                                    Text(
+                                        "Remove", color = NyagroColors.Danger, fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onForgetFolder(f) }.padding(8.dp),
+                                    )
+                                } else {
+                                    NIcon(IconKind.Chevron, Color(0xFF9AA9BA), Modifier.size(18.dp))
+                                }
+                            },
+                        )
                     }
                 }
-            }
-            else -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 shown.forEach { f ->
-                    FileRow(
-                        f, loadThumb,
-                        starred = f.id in starred,
-                        onOpen = { details = f },
-                        onMenu = { sheet = f },
-                    )
+                    if (!first) LrDivider()
+                    first = false
+                    FileRow(f, loadThumb, starred = f.id in starred, onOpen = { details = f }, onMenu = { sheet = f })
                 }
             }
         }
@@ -485,7 +536,7 @@ fun FilesTab(
 private fun Breadcrumb(path: String, onGo: (String) -> Unit) {
     val parts = if (path.isEmpty()) emptyList() else path.split('/')
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        PillChip("All files", parts.isEmpty()) { onGo("") }
+        PillChip("Cloud storage", parts.isEmpty()) { onGo("") }
         parts.forEachIndexed { i, p ->
             NIcon(IconKind.Chevron, NyagroColors.NavInactive, Modifier.size(16.dp))
             val target = parts.take(i + 1).joinToString("/")
@@ -587,36 +638,81 @@ fun FileRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .height(60.dp)
             .clickable { onOpen() }
-            .padding(vertical = 6.dp),
+            .padding(start = 14.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (file.hasThumb) {
             ThumbImage(
                 file.id, true, "", loadThumb,
-                Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(style.bg),
+                Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(style.bg),
             )
         } else if (isPlainFile(file.mime)) {
-            FileBadge(file.name)
+            FileBadge(file.name, size = 40.dp, radius = 13.dp)
         } else {
-            IconChip(style.icon, style.fg, style.bg, bg2 = style.bg2)
+            IconChip(style.icon, style.fg, style.bg, size = 40.dp, iconSize = 20.dp, radius = 13.dp, bg2 = style.bg2, lifted = false)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(file.name, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                Text(file.name, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (starred) {
                     Spacer(Modifier.width(6.dp))
                     NIcon(IconKind.StarFill, Color(0xFFF2B01E), Modifier.size(14.dp))
                 }
             }
-            Text("${ByteFormat.size(file.size)} · $date", color = NyagroColors.Muted, fontSize = 12.sp)
+            Text("${ByteFormat.size(file.size)} · $date", color = Color(0xFF5F748A), fontSize = 12.sp, lineHeight = 16.sp)
         }
         Box(
             Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).clickable(onClickLabel = "More") { onMenu() },
             contentAlignment = Alignment.Center,
-        ) { NIcon(IconKind.More, NyagroColors.NavInactive, Modifier.size(20.dp)) }
+        ) { NIcon(IconKind.More, Color(0xFF9AA9BA), Modifier.size(20.dp)) }
+    }
+}
+
+/** A grid card of the design: raised, 74dp tinted tile with preview or icon, name and meta. */
+@Composable
+private fun GridCard(
+    title: String,
+    meta: String,
+    tone: Tone,
+    icon: IconKind,
+    thumbId: String?,
+    loadThumb: (suspend (String) -> Bitmap?)?,
+    starred: Boolean,
+    modifier: Modifier,
+    onOpen: () -> Unit,
+    onMenu: (() -> Unit)?,
+) {
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        modifier.raised(shape, 12.dp).clip(shape).clickable { onOpen() }.padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            Modifier.fillMaxWidth().height(74.dp).clip(RoundedCornerShape(14.dp)).background(tone.bg),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (thumbId != null && loadThumb != null) {
+                ThumbImage(thumbId, true, "", loadThumb, Modifier.fillMaxSize())
+            } else {
+                NIcon(icon, tone.fg, Modifier.size(30.dp))
+            }
+            if (starred) {
+                Box(Modifier.align(Alignment.TopStart).padding(6.dp)) { NIcon(IconKind.StarFill, Color(0xFFE0A82E), Modifier.size(14.dp)) }
+            }
+            if (onMenu != null) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).padding(2.dp).size(30.dp).clip(RoundedCornerShape(15.dp)).background(Color(0x99FFFFFF)).clickable(onClickLabel = "More") { onMenu() },
+                    contentAlignment = Alignment.Center,
+                ) { NIcon(IconKind.More, Color(0xFF16324F), Modifier.size(16.dp)) }
+            }
+        }
+        Column {
+            Text(title, color = Color(0xFF16324F), fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(meta, color = Color(0xFF5F748A), fontSize = 12.sp, lineHeight = 16.sp)
+        }
     }
 }
 

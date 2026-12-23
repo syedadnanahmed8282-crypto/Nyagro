@@ -54,6 +54,16 @@ import app.nyagro.ui.components.ScreenTitle
 import app.nyagro.ui.components.typeStyle
 import app.nyagro.ui.theme.NyagroColors
 import app.nyagro.ui.theme.raised
+import app.nyagro.ui.theme.GlassHeader
+import app.nyagro.ui.theme.LrDivider
+import app.nyagro.ui.theme.Tone
+import app.nyagro.ui.theme.ToneChip
+import app.nyagro.ui.theme.riseIn
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.style.TextOverflow
 import app.nyagro.device.PhoneKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -74,11 +84,11 @@ private enum class DeviceSort(val label: String) { Modified("Modified"), Name("N
  */
 @Composable
 fun DeviceFilesTab(storageReady: Boolean, onPick: (Uri, String) -> Unit, onOpenDevice: (List<DevMedia>, DevMedia) -> Unit = { _, _ -> }) {
-    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 4.dp)) {
         if (PhoneAccess.mediaOnly()) {
             MediaOnlyFiles(storageReady, onPick)
         } else {
-            StorageAccessGate(header = { ScreenTitle("Files") }) {
+            StorageAccessGate(header = { GlassHeader("On this phone", "Photos, videos and folders") }) {
                 Browser(storageReady, onPick, onOpenDevice)
             }
         }
@@ -91,7 +101,7 @@ private fun MediaOnlyFiles(storageReady: Boolean, onPick: (Uri, String) -> Unit)
     val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) onPick(uri, "")
     }
-    ScreenTitle("Files")
+    GlassHeader("On this phone", "Photos, videos and folders")
     Spacer(Modifier.height(16.dp))
     Column(Modifier.fillMaxWidth().raised(RoundedCornerShape(26.dp), 14.dp).padding(24.dp)) {
         Text("Folders are hidden on Android 10", color = NyagroColors.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
@@ -145,16 +155,63 @@ private fun Browser(storageReady: Boolean, onPick: (Uri, String) -> Unit, onOpen
         }
     }
 
-    ScreenTitle("Files")
+    Box(Modifier.riseIn(0)) { GlassHeader("On this phone", "Photos, videos and folders") }
     if (roots.size > 1) {
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            roots.forEach { (label, p) -> PillChip(label, rootPath == p) { rootPath = p; path = p; notice = null } }
+        Spacer(Modifier.height(12.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color(0x8CFFFFFF)).padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            roots.forEach { (label, p) ->
+                val on = rootPath == p
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(38.dp)
+                        .clip(RoundedCornerShape(19.dp))
+                        .then(if (on) Modifier.background(Color.White) else Modifier)
+                        .clickable { rootPath = p; path = p; notice = null },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(label, color = if (on) Color(0xFF2A6AA3) else Color(0xFF5F748A), fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Bold, fontSize = 14.sp)
+                }
+            }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    Column(Modifier.fillMaxWidth().riseIn(100).raised(RoundedCornerShape(22.dp), 12.dp).clip(RoundedCornerShape(22.dp))) {
+        roots.forEachIndexed { i, (label, p) ->
+            val use = remember(p, reload) {
+                try {
+                    val st = android.os.StatFs(p)
+                    val tot = st.blockCountLong * st.blockSizeLong
+                    val free = st.availableBlocksLong * st.blockSizeLong
+                    tot to (tot - free).coerceAtLeast(0L)
+                } catch (e: Exception) {
+                    null
+                }
+            }
+            if (i > 0) LrDivider()
+            Column(Modifier.fillMaxWidth().then(if (rootPath == p) Modifier.background(Color(0x8CD6E8FA)) else Modifier).padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Row(Modifier.fillMaxWidth()) {
+                    Text(if (label == "Internal storage") "Internal" else label, color = Color(0xFF16324F), fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    if (use != null) Text("${ByteFormat.size(use.second)} of ${ByteFormat.size(use.first)}", color = Color(0xFF5F748A), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+                if (use != null && use.first > 0) {
+                    Spacer(Modifier.height(6.dp))
+                    Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFFC8DBEC))) {
+                        Box(
+                            Modifier.fillMaxWidth((use.second.toFloat() / use.first).coerceIn(0.01f, 1f)).height(6.dp).clip(RoundedCornerShape(3.dp))
+                                .background(Brush.horizontalGradient(listOf(Color(0xFF8DBBE4), if (rootPath == p) Color(0xFF2F6FAE) else Color(0xFF8DBBE4)))),
+                        )
+                    }
+                }
+            }
         }
     }
     Spacer(Modifier.height(8.dp))
     val parts = path.removePrefix(rootPath).split('/').filter { it.isNotEmpty() }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    if (parts.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         PillChip(roots.first { it.second == rootPath }.first, parts.isEmpty()) { path = rootPath }
         parts.forEachIndexed { i, p ->
             NIcon(IconKind.Chevron, NyagroColors.NavInactive, Modifier.size(16.dp))
@@ -166,7 +223,7 @@ private fun Browser(storageReady: Boolean, onPick: (Uri, String) -> Unit, onOpen
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box {
             Text(
-                "Sorted by ${sort.label}", color = NyagroColors.Muted, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                "Sorted by ${sort.label.lowercase()}", color = NyagroColors.Muted, fontWeight = FontWeight.Bold, fontSize = 13.sp,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { sortMenu = true }.padding(vertical = 4.dp, horizontal = 2.dp),
             )
             DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
@@ -190,8 +247,9 @@ private fun Browser(storageReady: Boolean, onPick: (Uri, String) -> Unit, onOpen
     when {
         list == null -> Unit
         list.isEmpty() -> Text("This folder is empty.", color = NyagroColors.Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
-        else -> LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        else -> LazyColumn(Modifier.fillMaxWidth().fillMaxHeight().raised(RoundedCornerShape(22.dp), 12.dp).clip(RoundedCornerShape(22.dp)), contentPadding = PaddingValues(bottom = 4.dp)) {
             items(list, key = { it.path }) { e ->
+                if (e.path != list.first().path) LrDivider()
                 EntryRow(
                     e, storageReady, canDelete,
                     onOpen = {
@@ -210,7 +268,6 @@ private fun Browser(storageReady: Boolean, onPick: (Uri, String) -> Unit, onOpen
                     onDelete = { confirm = e },
                 )
             }
-            item { Spacer(Modifier.height(16.dp)) }
         }
     }
     confirm?.let { e ->
@@ -238,23 +295,24 @@ private fun EntryRow(e: Entry, storageReady: Boolean, canDelete: Boolean, onOpen
     var menu by remember { mutableStateOf(false) }
     val date = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(e.modified))
     Row(
-        Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(16.dp)).then(if (e.isDir || kindOf(e.name) in MEDIA_KINDS) Modifier.clickable { onOpen() } else Modifier),
+        Modifier.fillMaxWidth().height(60.dp).then(if (e.isDir || kindOf(e.name) in MEDIA_KINDS) Modifier.clickable { onOpen() } else Modifier).padding(start = 14.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (e.isDir) {
-            IconChip(IconKind.Folder, NyagroColors.Sky600, Color(0xFFF3F9FF), size = 44.dp, iconSize = 22.dp, radius = 14.dp, bg2 = Color(0xFFCBE3FB))
+            val tones = listOf(Tone.Peach, Tone.Lilac, Tone.Sand, Tone.Mint, Tone.Sky)
+            ToneChip(IconKind.Folder, tones[(e.name.hashCode() and 0x7fffffff) % tones.size])
         } else if (kindOf(e.name) == PhoneKind.Audio) {
             val style = typeStyle("audio/x")
-            IconChip(style.icon, style.fg, style.bg, size = 44.dp, iconSize = 22.dp, radius = 14.dp, bg2 = style.bg2)
+            IconChip(style.icon, style.fg, style.bg, size = 40.dp, iconSize = 20.dp, radius = 13.dp, bg2 = style.bg2, lifted = false)
         } else {
-            DeviceThumb(e.path, e.name)
+            DeviceThumb(e.path, e.name, size = 40.dp, radius = 13.dp)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(e.name, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
+            Text(e.name, color = Color(0xFF16324F), fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                (if (e.isDir) (if (e.items == 1) "1 item" else "${e.items} items") else ByteFormat.size(e.size)) + " · $date",
-                color = NyagroColors.Muted, fontSize = 12.sp,
+                (if (e.isDir) (if (e.items == 1) "1 file" else "${e.items} files") else ByteFormat.size(e.size)) + " · $date",
+                color = Color(0xFF5F748A), fontSize = 12.sp, lineHeight = 16.sp,
             )
         }
         Box {

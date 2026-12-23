@@ -168,7 +168,7 @@ fun HomeShell(
             wantVaultNav = false
             cloudPath = VAULT_FOLDER
             cloudStarred = false
-            tab = Tab.Cloud.name
+            tab = Tab.Files.name
         }
     }
     val current = Tab.valueOf(tab)
@@ -176,7 +176,7 @@ fun HomeShell(
     val openCloud: (String, Boolean) -> Unit = { path, starOnly ->
         cloudPath = path
         cloudStarred = starOnly
-        tab = Tab.Cloud.name
+        tab = Tab.Files.name
     }
     var deviceQueue by remember { mutableStateOf<List<DevMedia>>(emptyList()) }
     val openDevice: (List<DevMedia>, DevMedia) -> Unit = { list, item ->
@@ -206,6 +206,7 @@ fun HomeShell(
                         vaultAvailable = vaultAvailable,
                         vaultOpen = vaultOpen,
                         starredCount = files.count { it.id in starred },
+                        starredFiles = files.filter { it.id in starred }.take(6),
                         loadThumb = loadThumb,
                         onPick = onPick,
                         onCreateFolder = onCreateFolder,
@@ -223,8 +224,22 @@ fun HomeShell(
                         onOpenPhoneStorage = { tool = "Analyzer" },
                         onOpenFile = openFile,
                     )
-                    Tab.Files -> DeviceFilesTab(storageReady = ready, onPick = onPick, onOpenDevice = openDevice)
-                    Tab.Cloud -> FilesTab(
+                    Tab.Cloud -> CloudTab(
+                        channel = channel,
+                        files = files,
+                        uploads = uploads,
+                        storageReady = ready,
+                        onPick = onPick,
+                        onOpenTransfers = { overlay = "transfers" },
+                        onOpenTrash = { overlay = "trash" },
+                        onOpenSync = { overlay = "sync" },
+                        onOpenSettings = { overlay = "settings" },
+                        onOpenGallery = { overlay = "gallery" },
+                        onOpenPeople = { overlay = "people" },
+                        onOpenMusic = { tool = "Music" },
+                        onOpenPhone = { overlay = "phone" },
+                    )
+                    Tab.Files -> FilesTab(
                         storageReady = ready,
                         uploads = uploads,
                         files = if (vaultOpen) everything else files,
@@ -267,7 +282,7 @@ fun HomeShell(
         }
         NavPill(current) { t ->
             wantVaultNav = false
-            if (t == Tab.Cloud) { cloudPath = ""; cloudStarred = false }
+            if (t == Tab.Files) { cloudPath = ""; cloudStarred = false }
             tab = t.name
         }
     }
@@ -321,6 +336,7 @@ fun HomeShell(
                         }
                     }
                 }
+                "phone" -> DeviceFilesTab(storageReady = ready, onPick = onPick, onOpenDevice = openDevice)
                 "people" -> { if (peopleEngine != null) PeopleScreen(peopleEngine, onScanPeople, onStopPeople, openDevice, prefsUi.hiddenPeople, prefsUi.onHidePerson) }
                 "sync" -> { if (syncEngine != null) SyncScreen(syncEngine, onSyncNow, onStopSync, syncBackground, onSyncBackground) }
                 "transfers" -> TransfersTab(uploads, onDismissUpload, onRetryUpload, onCancelUpload, onPauseUpload)
