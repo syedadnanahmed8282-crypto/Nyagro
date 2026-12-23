@@ -84,7 +84,7 @@ private enum class DeviceSort(val label: String) { Modified("Modified"), Name("N
  */
 @Composable
 fun DeviceFilesTab(storageReady: Boolean, onPick: (Uri, String) -> Unit, onOpenDevice: (List<DevMedia>, DevMedia) -> Unit = { _, _ -> }) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 4.dp)) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
         if (PhoneAccess.mediaOnly()) {
             MediaOnlyFiles(storageReady, onPick)
         } else {

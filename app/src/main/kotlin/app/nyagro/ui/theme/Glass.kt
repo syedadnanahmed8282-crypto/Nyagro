@@ -11,6 +11,14 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.LaunchedEffect
@@ -242,4 +250,130 @@ fun SearchShell(height: Dp = 52.dp, modifier: Modifier = Modifier, content: @Com
         verticalAlignment = Alignment.CenterVertically,
         content = content,
     )
+}
+
+/** The design's dropdown row: 46dp, small sky icon, bold name, optional check. Close the menu yourself in onClick. */
+@Composable
+fun MenuItem(icon: IconKind, label: String, selected: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(46.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        NIcon(icon, if (enabled) Color(0xFF2A6AA3) else Color(0xFF9AA9BA), Modifier.size(19.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(label, color = Color(0xFF16324F), fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.weight(1f))
+        if (selected) NIcon(IconKind.Check, Color(0xFF2A6AA3), Modifier.size(18.dp))
+    }
+}
+
+/** The design's bottom sheet: dim scrim, rounded top, grab handle. */
+@Composable
+fun GlassSheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(
+            Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismiss() },
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 640.dp)
+                    .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp))
+                    .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFEEF5FC))))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 20.dp),
+            ) {
+                Box(Modifier.align(Alignment.CenterHorizontally).width(40.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFFBCD0E4)))
+                Spacer(Modifier.height(14.dp))
+                content()
+            }
+        }
+    }
+}
+
+/** A sheet row: 36dp tone chip (or 40dp), name and one meta line. */
+@Composable
+fun SheetItem(icon: IconKind, tone: Tone, title: String, meta: String?, chip: Dp = 36.dp, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(if (chip > 36.dp) 58.dp else 54.dp).clip(RoundedCornerShape(14.dp)).clickable { onClick() }.padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ToneChip(icon, tone, size = chip, radius = if (chip > 36.dp) 13.dp else 12.dp, iconSize = if (chip > 36.dp) 20.dp else 18.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Color(0xFF16324F), fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 19.sp)
+            if (!meta.isNullOrEmpty()) Text(meta, color = Color(0xFF5F748A), fontSize = 12.sp, lineHeight = 16.sp)
+        }
+        if (chip > 36.dp) NIcon(IconKind.Chevron, Color(0xFF9AA9BA), Modifier.size(18.dp))
+    }
+}
+
+/** The design's empty state: floating glass tile with a chip, title, body and an optional button. */
+@Composable
+fun EmptyState(icon: IconKind, tone: Tone, title: String, body: String, button: String? = null, onButton: () -> Unit = {}) {
+    Column(Modifier.fillMaxWidth().padding(top = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.riseIn(100).floating().size(128.dp).raised(RoundedCornerShape(44.dp), 16.dp).clip(RoundedCornerShape(44.dp)),
+            contentAlignment = Alignment.Center,
+        ) { ToneChip(icon, tone, size = 64.dp, radius = 22.dp, iconSize = 30.dp) }
+        Spacer(Modifier.height(26.dp))
+        Column(Modifier.riseIn(200).padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(title, color = Color(0xFF16324F), fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-0.5).sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(8.dp))
+            Text(body, color = Color(0xFF5F748A), fontSize = 14.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
+        }
+        if (button != null) {
+            Spacer(Modifier.height(22.dp))
+            GlassButton(button, onClick = onButton, modifier = Modifier.width(200.dp), arrow = false)
+        }
+    }
+}
+
+/** The design's popup: centred raised card, 54dp tone chip, title, body, content, two buttons. */
+@Composable
+fun GlassDialog(
+    onDismiss: () -> Unit,
+    icon: IconKind,
+    tone: Tone,
+    title: String,
+    body: String? = null,
+    confirm: String,
+    cancel: String = "Cancel",
+    confirmEnabled: Boolean = true,
+    onConfirm: () -> Unit,
+    content: @Composable () -> Unit = {},
+) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            Column(
+                Modifier.fillMaxWidth().raised(RoundedCornerShape(28.dp), 18.dp).clip(RoundedCornerShape(28.dp)).padding(22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                ToneChip(icon, tone, size = 54.dp, radius = 18.dp, iconSize = 26.dp)
+                Spacer(Modifier.height(14.dp))
+                Text(title, color = Color(0xFF16324F), fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, lineHeight = 24.sp, letterSpacing = (-0.4).sp, textAlign = TextAlign.Center)
+                if (!body.isNullOrEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(body, color = Color(0xFF5F748A), fontSize = 14.sp, lineHeight = 21.sp, textAlign = TextAlign.Center)
+                }
+                Spacer(Modifier.height(14.dp))
+                content()
+                Spacer(Modifier.height(18.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(
+                        Modifier.weight(1f).height(54.dp).clip(RoundedCornerShape(16.dp)).clickable { onDismiss() },
+                        contentAlignment = Alignment.Center,
+                    ) { Text(cancel, color = Color(0xFF2A6AA3), fontWeight = FontWeight.Bold, fontSize = 15.sp) }
+                    GlassButton(confirm, onClick = onConfirm, modifier = Modifier.weight(1f), enabled = confirmEnabled, arrow = false)
+                }
+            }
+        }
+    }
 }
