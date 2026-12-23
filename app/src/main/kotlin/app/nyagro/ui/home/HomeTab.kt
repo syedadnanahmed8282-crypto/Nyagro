@@ -173,27 +173,27 @@ fun HomeTab(
         ) {
             NIcon(IconKind.Search, NyagroColors.Muted, Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
-            Text("Search your files", color = NyagroColors.Muted, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text("Search files, photos, people", color = NyagroColors.Muted, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
         }
         Spacer(Modifier.height(16.dp))
 
         // Storage card (no stacked layers behind it).
         Box(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-            val heroShape = RoundedCornerShape(28.dp)
+            val heroShape = RoundedCornerShape(26.dp)
             Box(
                 Modifier
                     .fillMaxWidth()
                     .shadow(26.dp, heroShape, clip = false, ambientColor = Color(0x552C6396), spotColor = Color(0x882C6396))
                     .clip(heroShape)
-                    .background(Brush.linearGradient(0f to Color.White, 0.55f to Color(0xFFEEF6FF), 1f to Color(0xFFDDEDFD), start = Offset(0f, 0f), end = Offset(300f, 900f)))
+                    .background(Brush.linearGradient(0f to Color.White, 0.55f to Color(0xFFEDF5FE), 1f to Color(0xFFD9EAFA), start = Offset(0f, 0f), end = Offset(300f, 900f)))
                     .border(1.dp, Color(0xFFDCEAF7), heroShape),
             ) {
                 NyagroMark(Modifier.align(Alignment.TopEnd).offset(x = 14.dp, y = (-10).dp).size(136.dp).graphicsLayer { alpha = 0.16f })
-                Column(Modifier.fillMaxWidth().padding(20.dp)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        NyagroLogoTile(24.dp)
+                        NyagroLogoTile(30.dp)
                         Spacer(Modifier.width(8.dp))
-                        Text(status, color = if (failed) NyagroColors.Danger else NyagroColors.Muted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text(status, color = if (failed) NyagroColors.Danger else Color(0xFF3F5A75), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
                     Spacer(Modifier.height(8.dp))
                     val sizeText = ByteFormat.size(total)
@@ -217,25 +217,25 @@ fun HomeTab(
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         if (total > 0) {
-                            if (photos > 0) Box(Modifier.weight(photos.toFloat()).fillMaxSize().clip(RoundedCornerShape(4.dp)).background(Brush.verticalGradient(listOf(Color(0xFF5AA3DE), NyagroColors.Sky600))))
-                            if (videos > 0) Box(Modifier.weight(videos.toFloat()).fillMaxSize().clip(RoundedCornerShape(4.dp)).background(Brush.verticalGradient(listOf(Color(0xFF8CC8F8), Color(0xFF5AA3DE)))))
-                            if (docs > 0) Box(Modifier.weight(docs.toFloat()).fillMaxSize().clip(RoundedCornerShape(4.dp)).background(Brush.verticalGradient(listOf(Color(0xFFC2E1FA), Color(0xFF9CD0F7)))))
+                            if (photos > 0) Box(Modifier.weight(photos.toFloat()).fillMaxSize().clip(RoundedCornerShape(4.dp)).background(Brush.verticalGradient(listOf(Color(0xFF2A6AA3), Color(0xFF2A6AA3)))))
+                            if (videos > 0) Box(Modifier.weight(videos.toFloat()).fillMaxSize().clip(RoundedCornerShape(4.dp)).background(Brush.verticalGradient(listOf(Color(0xFF6FA6D8), Color(0xFF6FA6D8)))))
+                            if (docs > 0) Box(Modifier.weight(docs.toFloat()).fillMaxSize().clip(RoundedCornerShape(4.dp)).background(Brush.verticalGradient(listOf(Color(0xFFB3CFEA), Color(0xFFB3CFEA)))))
                         }
                     }
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Legend("Photos", NyagroColors.Sky600)
-                        Legend("Videos", NyagroColors.Sky400)
-                        Legend("Docs", Color(0xFF9CD0F7))
+                        Legend("Photos", Color(0xFF2A6AA3))
+                        Legend("Videos", Color(0xFF6FA6D8))
+                        Legend("Docs", Color(0xFFB3CFEA))
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        QuickAction("Upload", IconKind.Upload, Modifier.weight(1f), enabled = storageReady) { picker.launch(arrayOf("*/*")) }
+                        QuickAction("Folder", IconKind.FolderPlus, Modifier.weight(1f)) { newFolder = true }
+                        QuickAction("Sync", IconKind.Transfer, Modifier.weight(1f)) { onOpenTransfers() }
                     }
                 }
             }
-        }
-        Spacer(Modifier.height(20.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            QuickAction("Upload", IconKind.Upload, Modifier.weight(1f), enabled = storageReady) { picker.launch(arrayOf("*/*")) }
-            QuickAction("Folder", IconKind.FolderPlus, Modifier.weight(1f)) { newFolder = true }
-            QuickAction("Sync", IconKind.Transfer, Modifier.weight(1f)) { onOpenTransfers() }
         }
 
         SectionLabel("Folders (${folders.size})")
@@ -327,26 +327,20 @@ private fun Legend(label: String, color: Color) {
 
 @Composable
 private fun QuickAction(label: String, icon: IconKind, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(18.dp)
     Column(
         modifier
-            .height(92.dp)
-            .raised(shape, 12.dp)
+            .height(58.dp)
             .clip(shape)
+            .background(Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFEAF3FC))))
+            .border(1.dp, Color(0xFFDCE9F6), shape)
             .clickable(enabled = enabled) { onClick() },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Box(
-            Modifier
-                .size(38.dp)
-                .shadow(8.dp, RoundedCornerShape(19.dp), clip = false, ambientColor = Color(0x552C6396), spotColor = Color(0x882C6396))
-                .clip(RoundedCornerShape(19.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xFFF3F9FF), Color(0xFFC9E2FB)))),
-            contentAlignment = Alignment.Center,
-        ) { NIcon(icon, if (enabled) NyagroColors.Sky600 else NyagroColors.NavInactive, Modifier.size(21.dp)) }
-        Spacer(Modifier.height(8.dp))
-        Text(label, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        NIcon(icon, if (enabled) Color(0xFF2A6AA3) else NyagroColors.NavInactive, Modifier.size(20.dp))
+        Spacer(Modifier.height(4.dp))
+        Text(label, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 12.sp)
     }
 }
 

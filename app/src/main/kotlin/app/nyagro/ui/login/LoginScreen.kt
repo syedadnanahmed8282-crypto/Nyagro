@@ -77,6 +77,18 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.text.style.TextAlign
+import app.nyagro.ui.components.IconChip
+import app.nyagro.ui.components.RoundIconButton
+import app.nyagro.ui.theme.GlassButton
+import app.nyagro.ui.theme.glass
 
 @Composable
 fun LoginScreen(
@@ -92,15 +104,13 @@ fun LoginScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .pageBackground(PageKind.Top)
+            .pageBackground(PageKind.Blobs)
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
             .verticalScroll(rememberScrollState())
-            .padding(start = 24.dp, end = 24.dp, top = 40.dp, bottom = 24.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 24.dp),
     ) {
-        NyagroLogoTile(72.dp)
-        Spacer(Modifier.height(28.dp))
         AnimatedContent(
             targetState = auth,
             contentKey = { it::class },
@@ -117,32 +127,8 @@ fun LoginScreen(
                         "This build has no Telegram API keys. Add TG_API_ID and TG_API_HASH as secrets in the GitHub repository settings, then run the build again.",
                     )
                     AuthState.PhoneNeeded -> PhoneStep(error = error, onEdit = onEdit, onSubmit = onPhone)
-                    is AuthState.CodeNeeded -> Step(
-                        title = "Enter the code",
-                        body = "Telegram sent a login code to ${state.phone}. It usually arrives inside the Telegram app.",
-                        label = "Code",
-                        keyboard = KeyboardType.Number,
-                        secret = false,
-                        button = "Continue",
-                        error = error,
-                        onEdit = onEdit,
-                        onSubmit = onCode,
-                        backLabel = "Use a different number",
-                        onBack = onChangeNumber,
-                    )
-                    is AuthState.PasswordNeeded -> Step(
-                        title = "Two-step password",
-                        body = if (state.hint.isBlank()) "Enter your Telegram two-step verification password." else "Hint: ${state.hint}",
-                        label = "Password",
-                        keyboard = KeyboardType.Password,
-                        secret = true,
-                        button = "Continue",
-                        error = error,
-                        onEdit = onEdit,
-                        onSubmit = onPassword,
-                        backLabel = "Use a different number",
-                        onBack = onChangeNumber,
-                    )
+                    is AuthState.CodeNeeded -> CodeStep(phone = state.phone, error = error, onEdit = onEdit, onSubmit = onCode, onBack = onChangeNumber)
+                    is AuthState.PasswordNeeded -> PasswordStep(hint = state.hint, error = error, onEdit = onEdit, onSubmit = onPassword, onBack = onChangeNumber)
                     is AuthState.Unsupported -> Info(
                         "Not supported yet",
                         "Telegram asked for a step this version cannot handle (${state.what}). Please send this text to the developer.",
@@ -154,27 +140,100 @@ fun LoginScreen(
     }
 }
 
+private val LoginInk = Color(0xFF16324F)
+private val LoginSecondary = Color(0xFF3F5A75)
+private val LoginMuted = Color(0xFF5F748A)
+private val LoginBlue = Color(0xFF2A6AA3)
+
 @Composable
-private fun Info(title: String, body: String) {
-    Column {
-        Text(title, style = MaterialTheme.typography.headlineLarge, color = NyagroColors.Ink)
-        Spacer(Modifier.height(10.dp))
-        Text(body, style = MaterialTheme.typography.bodyLarge, color = NyagroColors.Muted)
+private fun StepPill(text: String) {
+    Box(
+        Modifier.height(34.dp).glass(17.dp).padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, color = LoginBlue, fontWeight = FontWeight.SemiBold, fontSize = 13.sp) }
+}
+
+/** Step 1 header: logo tile, name, "Step 1 of 3". */
+@Composable
+private fun BrandRow(step: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        NyagroLogoTile(44.dp)
+        Spacer(Modifier.width(12.dp))
+        Text("Nyagro", color = LoginInk, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
+        StepPill(step)
+    }
+}
+
+/** Steps 2 and 3 header: round back button and "Step n of 3". */
+@Composable
+private fun BackRow(step: String, onBack: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        RoundIconButton(IconKind.Back, "Back", onBack)
+        StepPill(step)
     }
 }
 
 @Composable
-private fun ErrorBox(error: String) {
-    Text(
-        error,
-        style = MaterialTheme.typography.bodyMedium,
-        color = NyagroColors.Danger,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(NyagroColors.DangerBg)
-            .padding(12.dp),
+private fun Overline(text: String) {
+    Text(text.uppercase(), color = LoginMuted, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 0.9.sp)
+}
+
+/** The design's ".fld": 54dp white field, optional focus ring, optional error ring. */
+@Composable
+private fun Fld(
+    modifier: Modifier = Modifier,
+    focused: Boolean = true,
+    bad: Boolean = false,
+    padH: androidx.compose.ui.unit.Dp = 16.dp,
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+) {
+    val ring = if (bad) Color(0x33B5707F) else Color(0x384E96D3)
+    val line = if (bad) Color(0xFFB5707F) else if (focused) Color(0xFF3A7DB9) else Color(0xFFDCE9F6)
+    val width = if (bad || focused) 1.5.dp else 1.dp
+    val inner = RoundedCornerShape(16.dp)
+    Row(
+        modifier
+            .height(54.dp)
+            .drawBehind {
+                if (bad || focused) {
+                    val g = 4.dp.toPx()
+                    drawRoundRect(
+                        ring,
+                        topLeft = Offset(-g, -g),
+                        size = Size(size.width + 2 * g, size.height + 2 * g),
+                        cornerRadius = CornerRadius(20.dp.toPx()),
+                    )
+                }
+            }
+            .clip(inner)
+            .background(Color.White)
+            .border(width, line, inner)
+            .padding(horizontal = padH),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
     )
+}
+
+@Composable
+private fun FieldError(error: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        NIcon(IconKind.CircleX, Color(0xFF8F4A5B), Modifier.size(14.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(error, color = Color(0xFF8F4A5B), fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 16.sp)
+    }
+}
+
+@Composable
+private fun Info(title: String, body: String) {
+    Column {
+        BrandRow("Nyagro")
+        Spacer(Modifier.height(24.dp))
+        Column(Modifier.fillMaxWidth().glass().padding(16.dp)) {
+            Text(title, color = LoginInk, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, lineHeight = 30.sp, letterSpacing = (-0.5).sp)
+            Spacer(Modifier.height(8.dp))
+            Text(body, color = LoginSecondary, fontSize = 15.sp, lineHeight = 23.sp)
+        }
+    }
 }
 
 /** Best guess of the person's country: SIM, then network, then phone language region, then Bangladesh. */
@@ -209,76 +268,66 @@ private fun PhoneStep(error: String?, onEdit: () -> Unit, onSubmit: (String) -> 
     }
 
     Column {
-        Text("Welcome to\nNyagro", color = NyagroColors.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 32.sp, lineHeight = 38.sp, letterSpacing = (-0.9).sp)
-        Spacer(Modifier.height(12.dp))
+        BrandRow("Step 1 of 3")
+        Spacer(Modifier.height(24.dp))
+        Text("Welcome to\nNyagro", color = LoginInk, fontWeight = FontWeight.ExtraBold, fontSize = 34.sp, lineHeight = 40.sp, letterSpacing = (-1).sp)
+        Spacer(Modifier.height(10.dp))
         Text(
             "Sign in with Telegram. Every file is encrypted on this phone before it is stored.",
-            color = NyagroColors.Muted, fontSize = 15.sp, lineHeight = 23.sp,
+            color = LoginSecondary, fontSize = 15.sp, lineHeight = 23.sp,
         )
-        Spacer(Modifier.height(28.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                Modifier
-                    .height(62.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Color.White)
-                    .border(1.dp, Color(0xFFE4EEF8), RoundedCornerShape(18.dp))
-                    .clickable { picking = true }
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(country.flag, fontSize = 20.sp)
-                Spacer(Modifier.width(6.dp))
-                Text("+${country.dial}", fontWeight = FontWeight.Bold, color = NyagroColors.Ink, fontSize = 16.sp)
-                Spacer(Modifier.width(6.dp))
-                Text("▾", color = NyagroColors.Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(22.dp))
+        Column(Modifier.fillMaxWidth().glass().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Overline("Phone number")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Fld(Modifier.clickable { picking = true }, focused = false, bad = false, padH = 12.dp) {
+                    Text(country.iso.uppercase(), color = LoginSecondary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Spacer(Modifier.width(6.dp))
+                    Text("+${country.dial}", color = LoginInk, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Spacer(Modifier.width(6.dp))
+                    Text("▾", color = LoginMuted, fontSize = 12.sp)
+                }
+                Fld(Modifier.weight(1f), focused = true, bad = error != null) {
+                    BasicTextField(
+                        value = number,
+                        onValueChange = {
+                            number = it.filter { c -> c.isDigit() || c == ' ' || c == '+' || c == '-' }
+                            if (error != null) onEdit()
+                        },
+                        singleLine = true,
+                        textStyle = TextStyle(color = LoginInk, fontSize = 17.sp, fontWeight = FontWeight.Bold),
+                        cursorBrush = SolidColor(Color(0xFF3A7DB9)),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { if (canSubmit) submit() }),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
-            Column(
-                Modifier
-                    .weight(1f)
-                    .height(62.dp)
-                    .border(4.dp, Color(0xFFDCEAF8), RoundedCornerShape(18.dp))
-                    .padding(4.dp)
-                    .clip(RoundedCornerShape(15.dp))
-                    .background(Color.White)
-                    .border(1.5.dp, NyagroColors.Sky600, RoundedCornerShape(15.dp))
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text("Phone number", color = NyagroColors.Sky600, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                BasicTextField(
-                    value = number,
-                    onValueChange = {
-                        number = it.filter { c -> c.isDigit() || c == ' ' || c == '+' || c == '-' }
-                        if (error != null) onEdit()
-                    },
-                    singleLine = true,
-                    textStyle = TextStyle(color = NyagroColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold),
-                    cursorBrush = SolidColor(NyagroColors.Sky600),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { if (canSubmit) submit() }),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            if (error != null) {
+                FieldError(error)
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    NIcon(IconKind.Phone, LoginMuted, Modifier.size(14.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("The login code arrives in your Telegram app.", color = LoginMuted, fontWeight = FontWeight.Medium, fontSize = 12.sp)
+                }
             }
+            GlassButton("Send code", onClick = { submit() }, enabled = canSubmit, loading = busy)
+            Text(
+                "Your files live in your own Telegram account. If it is banned or deleted, they cannot be recovered.",
+                color = Color(0xFF7A4E2F), fontSize = 12.sp, lineHeight = 17.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
-        Spacer(Modifier.height(10.dp))
-        Text("The login code arrives in your Telegram app.", color = NyagroColors.Muted, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp))
-        if (error != null) {
-            Spacer(Modifier.height(12.dp))
-            ErrorBox(error)
-        }
-        Spacer(Modifier.height(20.dp))
-        PrimaryButton("Send code", onClick = { submit() }, enabled = canSubmit, loading = busy)
-        Spacer(Modifier.height(30.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            TrustRow(IconKind.Shield, "Private by design.", " Only you hold the key.")
-            TrustRow(IconKind.Folder, "Your own channel.", " Stored in your Telegram account.")
-            TrustRow(IconKind.Key, "No backdoor.", " We can never read your files.")
+        Spacer(Modifier.height(22.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            TrustRow(IconKind.Shield, Color(0xFF2F6A5E), Color(0xFFD7EAE4), "Private by design.", "Only you hold the key.")
+            TrustRow(IconKind.Folder, Color(0xFF51499A), Color(0xFFE3E0F0), "Your own channel.", "Stored in your Telegram account.")
         }
         Spacer(Modifier.height(28.dp))
         Text(
             "We never see your Telegram password or login codes.",
-            color = NyagroColors.Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            color = LoginMuted, fontSize = 12.sp, lineHeight = 17.sp, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
     }
@@ -346,19 +395,7 @@ private fun CountrySheet(onPick: (Country) -> Unit, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun Step(
-    title: String,
-    body: String,
-    label: String,
-    keyboard: KeyboardType,
-    secret: Boolean,
-    button: String,
-    error: String?,
-    onEdit: () -> Unit,
-    onSubmit: (String) -> Unit,
-    backLabel: String? = null,
-    onBack: (() -> Unit)? = null,
-) {
+private fun CodeStep(phone: String, error: String?, onEdit: () -> Unit, onSubmit: (String) -> Unit, onBack: () -> Unit) {
     var text by remember { mutableStateOf("") }
     val canSubmit = text.isNotBlank()
     var busy by remember(error) { mutableStateOf(false) }
@@ -368,73 +405,158 @@ private fun Step(
             busy = false
         }
     }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    fun submit() {
+        if (busy || !canSubmit) return
+        if (error != null) onEdit()
+        busy = true
+        onSubmit(text)
+    }
     Column {
-        Text(title, style = MaterialTheme.typography.headlineLarge, color = NyagroColors.Ink)
-        Spacer(Modifier.height(10.dp))
-        Text(body, style = MaterialTheme.typography.bodyLarge, color = NyagroColors.Muted)
-        Spacer(Modifier.height(24.dp))
-        OutlinedTextField(
-            value = text,
-            onValueChange = {
-                text = it
-                if (error != null) onEdit()
-            },
-            label = { Text(label) },
-            singleLine = true,
-            shape = RoundedCornerShape(16.dp),
-            visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-            keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { if (canSubmit) onSubmit(text) }),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        if (error != null) {
-            Spacer(Modifier.height(12.dp))
-            ErrorBox(error)
-        }
+        BackRow("Step 2 of 3", onBack)
+        Spacer(Modifier.height(30.dp))
+        IconChip(IconKind.Phone, Color(0xFF2A6AA3), Color(0xFFDCEAF8), size = 64.dp, iconSize = 30.dp, radius = 21.dp, bg2 = Color(0xFFC5DBF1))
         Spacer(Modifier.height(20.dp))
-        PrimaryButton(
-            button,
-            onClick = {
-                if (!busy) {
-                    if (error != null) onEdit()
-                    busy = true
-                    onSubmit(text)
-                }
-            },
-            enabled = canSubmit,
-            loading = busy,
+        Text("Enter the code", color = LoginInk, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, lineHeight = 34.sp, letterSpacing = (-0.6).sp)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Telegram sent a login code to $phone. It usually arrives inside the Telegram app.",
+            color = LoginSecondary, fontSize = 15.sp, lineHeight = 23.sp,
         )
-        if (backLabel != null && onBack != null) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                backLabel,
-                color = NyagroColors.Sky600,
-                fontWeight = FontWeight.Bold,
-                fontSize = 15.sp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { onBack() }
-                    .padding(vertical = 14.dp),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        Spacer(Modifier.height(24.dp))
+        Column(Modifier.fillMaxWidth().glass().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            val boxes = maxOf(5, text.length)
+            BasicTextField(
+                value = text,
+                onValueChange = {
+                    text = it.filter { c -> c.isDigit() }.take(8)
+                    if (error != null) onEdit()
+                },
+                singleLine = true,
+                textStyle = TextStyle(color = Color.Transparent, fontSize = 1.sp),
+                cursorBrush = SolidColor(Color.Transparent),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submit() }),
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                decorationBox = {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        repeat(boxes) { i ->
+                            val on = i == text.length
+                            val ch = text.getOrNull(i)
+                            val bad = error != null
+                            val line = if (bad) Color(0xFFB5707F) else if (on) Color(0xFF3A7DB9) else Color(0xFFDCE9F6)
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .height(58.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color.White)
+                                    .border(if (on || bad) 1.5.dp else 1.dp, line, RoundedCornerShape(14.dp)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (ch != null) Text(ch.toString(), color = LoginInk, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp)
+                                else if (on) Box(Modifier.width(2.dp).height(26.dp).background(Color(0xFF3A7DB9)))
+                            }
+                        }
+                    }
+                },
             )
+            if (error != null) FieldError(error)
+            GlassButton("Continue", onClick = { submit() }, enabled = canSubmit, loading = busy)
         }
+        Spacer(Modifier.height(16.dp))
+        LinkText("Use a different number", onBack)
     }
 }
 
 @Composable
-private fun TrustRow(icon: IconKind, bold: String, rest: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFFEAF4FF)), contentAlignment = Alignment.Center) {
-            NIcon(icon, NyagroColors.Sky600, Modifier.size(20.dp))
+private fun PasswordStep(hint: String, error: String?, onEdit: () -> Unit, onSubmit: (String) -> Unit, onBack: () -> Unit) {
+    var text by remember { mutableStateOf("") }
+    val canSubmit = text.isNotBlank()
+    var busy by remember(error) { mutableStateOf(false) }
+    LaunchedEffect(busy) {
+        if (busy) {
+            delay(30_000)
+            busy = false
         }
-        Spacer(Modifier.width(12.dp))
+    }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    fun submit() {
+        if (busy || !canSubmit) return
+        if (error != null) onEdit()
+        busy = true
+        onSubmit(text)
+    }
+    Column {
+        BackRow("Step 3 of 3", onBack)
+        Spacer(Modifier.height(30.dp))
+        IconChip(IconKind.Lock, Color(0xFF51499A), Color(0xFFE3E0F0), size = 64.dp, iconSize = 30.dp, radius = 21.dp, bg2 = Color(0xFFD3CEEA))
+        Spacer(Modifier.height(20.dp))
+        Text("Two-step password", color = LoginInk, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, lineHeight = 34.sp, letterSpacing = (-0.6).sp)
+        Spacer(Modifier.height(8.dp))
         Text(
-            buildAnnotatedString {
-                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(bold) }
-                append(rest)
-            },
-            color = NyagroColors.Ink, fontSize = 14.sp, lineHeight = 20.sp,
+            "Your Telegram account has extra protection. Enter your two-step verification password.",
+            color = LoginSecondary, fontSize = 15.sp, lineHeight = 23.sp,
         )
+        Spacer(Modifier.height(24.dp))
+        Column(Modifier.fillMaxWidth().glass().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Overline("Password")
+            Fld(Modifier.fillMaxWidth(), focused = true, bad = error != null) {
+                BasicTextField(
+                    value = text,
+                    onValueChange = {
+                        text = it
+                        if (error != null) onEdit()
+                    },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    textStyle = TextStyle(color = LoginInk, fontSize = 17.sp, fontWeight = FontWeight.Bold),
+                    cursorBrush = SolidColor(Color(0xFF3A7DB9)),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { submit() }),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                )
+            }
+            if (error != null) FieldError(error)
+            if (hint.isNotBlank()) {
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xD9E3E0F0)).padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    NIcon(IconKind.Key, Color(0xFF51499A), Modifier.size(18.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text("Hint: $hint", color = Color(0xFF51499A), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                }
+            }
+            GlassButton("Continue", onClick = { submit() }, enabled = canSubmit, loading = busy)
+        }
+        Spacer(Modifier.height(16.dp))
+        LinkText("Use a different number", onBack)
+    }
+}
+
+@Composable
+private fun LinkText(text: String, onClick: () -> Unit) {
+    Text(
+        text,
+        color = LoginBlue,
+        fontWeight = FontWeight.Bold,
+        fontSize = 15.sp,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onClick() }.padding(vertical = 10.dp),
+    )
+}
+
+@Composable
+private fun TrustRow(icon: IconKind, fg: Color, bg: Color, bold: String, rest: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconChip(icon, fg, bg, size = 40.dp, iconSize = 20.dp, radius = 13.dp, bg2 = bg)
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text(bold, color = LoginInk, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Text(rest, color = LoginSecondary, fontSize = 12.sp)
+        }
     }
 }

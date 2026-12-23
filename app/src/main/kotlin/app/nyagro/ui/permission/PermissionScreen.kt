@@ -5,7 +5,9 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,9 +37,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.nyagro.ui.components.IconKind
 import app.nyagro.ui.components.NIcon
-import app.nyagro.ui.onboarding.BigTitle
-import app.nyagro.ui.onboarding.BodyText
-import app.nyagro.ui.onboarding.BrandHeader
+import app.nyagro.ui.components.IconChip
+import app.nyagro.ui.theme.GlassButton
+import app.nyagro.ui.theme.glass
+import androidx.compose.ui.text.style.TextAlign
 import app.nyagro.ui.theme.PageKind
 import app.nyagro.ui.theme.pageBackground
 
@@ -51,119 +54,64 @@ private fun mediaPermissions(): Array<String> = when {
     else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
 }
 
-private val Blue = Color(0xFF2A6AA3)
-
 /** Asks once for photo and video access. Documents are picked later with the system file picker. */
 @Composable
 fun PermissionScreen(onDone: () -> Unit) {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { onDone() }
     Box(Modifier.fillMaxSize().pageBackground(PageKind.Blobs).statusBarsPadding().navigationBarsPadding()) {
-        Column(Modifier.fillMaxSize()) {
-            Spacer(Modifier.height(10.dp))
-            BrandHeader("Not now", onDone)
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 110.dp)) {
-                Spacer(Modifier.height(26.dp))
-                FolderArt()
-                Spacer(Modifier.height(32.dp))
-                BigTitle("One last\nthing.")
-                Spacer(Modifier.height(12.dp))
-                BodyText("To show and back up your photos, videos and files, Nyagro needs access to your storage. You choose what gets uploaded, and you can change this anytime in Settings.")
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 150.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.height(40.dp))
+            // glass tile with a sand folder chip and a small mint lock chip
+            Box(Modifier.size(width = 240.dp, height = 220.dp)) {
+                Box(
+                    Modifier.offset(20.dp, 20.dp).size(width = 200.dp, height = 170.dp).glass(48.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    IconChip(IconKind.Folder, Color(0xFF6F5E22), Color(0xFFEEE7D1), size = 112.dp, iconSize = 54.dp, radius = 36.dp, bg2 = Color(0xFFE2D9B6))
+                }
+                Box(Modifier.offset(150.dp, 128.dp)) {
+                    IconChip(IconKind.Lock, Color(0xFF2F6A5E), Color(0xFFD7EAE4), size = 64.dp, iconSize = 30.dp, radius = 22.dp, bg2 = Color(0xFFC3DED5))
+                }
             }
-        }
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .padding(start = 24.dp, end = 24.dp, bottom = 28.dp)
-                .fillMaxWidth()
-                .height(60.dp)
-                .shadow(18.dp, RoundedCornerShape(30.dp), clip = false, ambientColor = Color(0x662C6396), spotColor = Color(0xA62C6396))
-                .clip(RoundedCornerShape(30.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xFF3578B5), Color(0xFF285C8F))))
-                .clickable { launcher.launch(mediaPermissions()) },
-            contentAlignment = Alignment.Center,
-        ) { Text("Allow access", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
-    }
-}
-
-/** An open folder with a photo, a video and a document leaning out of it, and a small lock. */
-@Composable
-private fun FolderArt() {
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-        Box(Modifier.size(width = 272.dp, height = 226.dp)) {
-            val sky = Brush.verticalGradient(listOf(Color(0xFF8CC8F8), Color(0xFF5AA3DE)))
-            Box(Modifier.offset(12.dp, 22.dp).size(92.dp, 34.dp).clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)).background(sky))
-            Box(
-                Modifier.offset(12.dp, 44.dp).size(248.dp, 150.dp)
-                    .shadow(26.dp, RoundedCornerShape(22.dp), clip = false, ambientColor = Color(0x662C6396), spotColor = Color(0x992C6396))
-                    .clip(RoundedCornerShape(22.dp)).background(sky),
+            Spacer(Modifier.height(30.dp))
+            Text(
+                "One last thing.", color = Color(0xFF16324F), fontWeight = FontWeight.ExtraBold, fontSize = 28.sp,
+                lineHeight = 34.sp, letterSpacing = (-0.6).sp, textAlign = TextAlign.Center,
             )
-            // photo card
-            Box(
-                Modifier.offset(30.dp, 6.dp).graphicsLayer { rotationZ = -8f }.size(76.dp, 98.dp)
-                    .shadow(10.dp, RoundedCornerShape(16.dp), clip = false)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFFFFE3C2), Color(0xFFF08A7A), Color(0xFF7A64D8)))),
-            ) {
-                Box(Modifier.offset(24.dp, 30.dp).size(26.dp).clip(RoundedCornerShape(13.dp)).background(Color(0xE6FFF6E6)))
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "Allow access to your files so Nyagro can back up photos, videos and documents from this phone.",
+                color = Color(0xFF3F5A75), fontSize = 15.sp, lineHeight = 23.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            Spacer(Modifier.height(28.dp))
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                InfoRow(IconKind.Check, Color(0xFF86583A), Color(0xFFF0E1D4), Color(0xFFE6D0BE), "Only what you choose is uploaded")
+                InfoRow(IconKind.Shield, Color(0xFF2F6A5E), Color(0xFFD7EAE4), Color(0xFFC3DED5), "Encrypted on this phone first")
             }
-            // video card
-            Box(
-                Modifier.offset(100.dp, 0.dp).size(74.dp, 104.dp)
-                    .shadow(10.dp, RoundedCornerShape(16.dp), clip = false)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFF2B3550), Color(0xFF0F1626)))),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(Modifier.size(30.dp).clip(RoundedCornerShape(15.dp)).background(Color(0x33FFFFFF)), contentAlignment = Alignment.Center) {
-                    PlayTriangle()
-                }
-            }
-            // document card
-            Column(
-                Modifier.offset(166.dp, 10.dp).graphicsLayer { rotationZ = 8f }.size(76.dp, 98.dp)
-                    .shadow(10.dp, RoundedCornerShape(16.dp), clip = false)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFE3EEFA))))
-                    .padding(horizontal = 12.dp, vertical = 14.dp),
-            ) {
-                listOf(Color(0xFFB7D3EE) to 1f, Color(0xFFCFE2F5) to 0.8f, Color(0xFFCFE2F5) to 0.9f, Color(0xFFCFE2F5) to 0.6f).forEach { (c, w) ->
-                    Box(Modifier.fillMaxWidth(w).height(6.dp).clip(RoundedCornerShape(3.dp)).background(c))
-                    Spacer(Modifier.height(7.dp))
-                }
-            }
-            // front of the folder
-            Box(
-                Modifier.offset(8.dp, 78.dp).size(256.dp, 128.dp)
-                    .shadow(24.dp, RoundedCornerShape(24.dp), clip = false, ambientColor = Color(0x662C6396), spotColor = Color(0x992C6396))
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xFFCBE6FD), Color(0xFF7DBFF5)))),
-            ) {
-                Column(Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 20.dp)) {
-                    Text("Your files", color = Color(0xFF16324F), fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
-                    Text("Photos · Videos · Docs", color = Color(0xFF1B4F82), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                }
-            }
-            // lock badge
-            Box(
-                Modifier.offset(222.dp, 2.dp).size(54.dp)
-                    .shadow(14.dp, RoundedCornerShape(27.dp), clip = false)
-                    .clip(RoundedCornerShape(27.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xFF1B5A9E), Color(0xFF16324F)))),
-                contentAlignment = Alignment.Center,
-            ) { NIcon(IconKind.Lock, Color.White, Modifier.size(24.dp)) }
+        }
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 44.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            GlassButton("Allow access", onClick = { launcher.launch(mediaPermissions()) })
+            Text(
+                "Not now", color = Color(0xFF2A6AA3), fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { onDone() }.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
         }
     }
 }
 
 @Composable
-private fun PlayTriangle() {
-    androidx.compose.foundation.Canvas(Modifier.size(14.dp)) {
-        val p = androidx.compose.ui.graphics.Path().apply {
-            moveTo(size.width * 0.3f, size.height * 0.15f)
-            lineTo(size.width * 0.95f, size.height * 0.5f)
-            lineTo(size.width * 0.3f, size.height * 0.85f)
-            close()
-        }
-        drawPath(p, Color.White)
+private fun InfoRow(icon: IconKind, fg: Color, bg: Color, bg2: Color, text: String) {
+    Row(Modifier.fillMaxWidth().glass(18.dp).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconChip(icon, fg, bg, size = 36.dp, iconSize = 18.dp, radius = 12.dp, bg2 = bg2)
+        Spacer(Modifier.width(12.dp))
+        Text(text, color = Color(0xFF16324F), fontWeight = FontWeight.Bold, fontSize = 13.sp)
     }
 }
