@@ -716,7 +716,7 @@ fun PhoneStorageSection(onOpen: () -> Unit) {
     val used = (total - free).coerceAtLeast(0L)
     val pct = if (total > 0) (used * 100 / total).toInt() else 0
     val r = st.result
-    Label("On this device")
+    Label("Phone storage")
     if (r != null) {
         val kinds = if (PhoneAccess.mediaOnly()) listOf(PhoneKind.Images, PhoneKind.Videos, PhoneKind.Audio)
         else listOf(PhoneKind.Images, PhoneKind.Videos, PhoneKind.Audio, PhoneKind.Docs, PhoneKind.Apps, PhoneKind.Archives)
@@ -739,14 +739,15 @@ fun PhoneStorageSection(onOpen: () -> Unit) {
     }
     Column(Modifier.fillMaxWidth().raised(RoundedCornerShape(22.dp), 12.dp).clip(RoundedCornerShape(22.dp)).clickable { onOpen() }.padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Phone storage", color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
-            Text("${ByteFormat.size(used)} of ${ByteFormat.size(total)}", color = NyagroColors.Muted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text("${ByteFormat.size(used)} used", color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Text("of ${ByteFormat.size(total)}", color = NyagroColors.Muted, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
         }
-        Spacer(Modifier.height(10.dp))
-        Bar(pct / 100f, if (pct >= 90) listOf(Color(0xFFF27A72), Color(0xFFD6453D)) else listOf(Color(0xFF5AA3DE), NyagroColors.Sky600))
-        if (!granted) {
-            Spacer(Modifier.height(8.dp))
-            Text("Tap to see what fills it. This asks for access to your files.", color = NyagroColors.Muted, fontSize = 12.sp)
-        }
+        Spacer(Modifier.height(12.dp))
+        Bar(pct / 100f, if (pct >= 97) listOf(Color(0xFFF27A72), Color(0xFFD6453D)) else listOf(Color(0xFF6FA6D8), Color(0xFF6FA6D8)))
+        Spacer(Modifier.height(8.dp))
+        Text(
+            if (granted) "${ByteFormat.size(free)} free on this phone" else "Tap to see what fills it. This asks for access to your files.",
+            color = NyagroColors.Muted, fontSize = 12.sp,
+        )
     }
 }

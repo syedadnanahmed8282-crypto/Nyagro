@@ -240,7 +240,11 @@ fun HomeTab(
             }
         }
 
-        SectionLabel("Folders (${folders.size})")
+        Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 10.dp, start = 4.dp), verticalAlignment = Alignment.Bottom) {
+            Text("FOLDERS", color = NyagroColors.Muted, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.8.sp)
+            Spacer(Modifier.width(6.dp))
+            Text("${folders.size}", color = Color(0xFF7D91A6), fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 16.sp)
+        }
         folders.chunked(2).forEach { pair ->
             Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 pair.forEach { f ->
@@ -260,49 +264,52 @@ fun HomeTab(
 
         SectionLabel("Library")
         Column(Modifier.fillMaxWidth().riseIn(500).raised(RoundedCornerShape(22.dp), 12.dp).clip(RoundedCornerShape(22.dp))) {
-            LibraryRow(IconKind.Image, "Photos & videos", "$photoCount photos · $videoCount videos", 0, onOpenGallery)
+            LibraryRow(IconKind.Image, "Photos & videos", "On this phone", 0, onOpenGallery)
             LibraryDivider()
-            LibraryRow(IconKind.Shield, "People", "Faces in photos on this phone", 1, onOpenPeople)
+            LibraryRow(IconKind.Shield, "People", "Grouped by face", 1, onOpenPeople)
             LibraryDivider()
-            LibraryRow(IconKind.CloudUp, "Folder sync", "Keep phone folders and your cloud in sync", 2, onOpenSync)
+            LibraryRow(IconKind.CloudUp, "Folder sync", "Keep folders backed up", 2, onOpenSync)
             LibraryDivider()
             LibraryRow(IconKind.Music, "Music", "On this phone and in your cloud", 3, onOpenMusic)
             LibraryDivider()
             LibraryRow(IconKind.Star, "Starred", if (starredCount == 1) "1 file" else "$starredCount files", 4, onOpenStarred)
         }
 
-        Spacer(Modifier.height(18.dp))
-        PhoneStorageSection(onOpenPhoneStorage)
-
-        Row(Modifier.fillMaxWidth().padding(top = 18.dp).height(22.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Recent", color = NyagroColors.Ink, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, letterSpacing = (-0.3).sp, modifier = Modifier.weight(1f))
-            Text("See all", color = NyagroColors.Sky600, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.clickable { onSeeAll() })
+        Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 10.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("RECENT FILES", color = NyagroColors.Muted, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.8.sp, modifier = Modifier.weight(1f))
+            Text("See all", color = Color(0xFF2A6AA3), fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.clickable { onSeeAll() })
         }
-        Spacer(Modifier.height(6.dp))
         if (recent.isEmpty()) {
-            Text("Nothing stored yet. Tap Upload to add your first file.", color = NyagroColors.Muted, fontSize = 14.sp)
-        }
-        recent.forEach { f ->
-            val style = typeStyle(f.mime)
-            Row(
-                Modifier.fillMaxWidth().height(58.dp).clip(RoundedCornerShape(12.dp)).clickable { onOpenFile(f) },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (f.hasThumb) {
-                    ThumbImage(f.id, true, "", loadThumb, Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(style.bg))
-                } else {
-                    IconChip(style.icon, style.fg, style.bg, size = 46.dp, iconSize = 22.dp, radius = 15.dp, bg2 = style.bg2)
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(f.name, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1)
-                    Text(
-                        "${ByteFormat.size(f.size)} · ${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(f.createdAtMillis))}",
-                        color = NyagroColors.Muted, fontSize = 12.sp, lineHeight = 16.sp,
-                    )
+            Text("Nothing stored yet. Tap Upload to add your first file.", color = NyagroColors.Muted, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(start = 4.dp))
+        } else {
+            Column(Modifier.fillMaxWidth().raised(RoundedCornerShape(22.dp), 12.dp).clip(RoundedCornerShape(22.dp))) {
+                recent.forEachIndexed { i, f ->
+                    val style = typeStyle(f.mime)
+                    if (i > 0) LibraryDivider()
+                    Row(
+                        Modifier.fillMaxWidth().height(64.dp).clickable { onOpenFile(f) }.padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (f.hasThumb) {
+                            ThumbImage(f.id, true, "", loadThumb, Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(style.bg))
+                        } else {
+                            IconChip(style.icon, style.fg, style.bg, size = 40.dp, iconSize = 20.dp, radius = 13.dp, bg2 = style.bg2, lifted = false)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(f.name, color = NyagroColors.Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1)
+                            Text(
+                                "${ByteFormat.size(f.size)} · ${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(f.createdAtMillis))}",
+                                color = NyagroColors.Muted, fontSize = 11.sp, lineHeight = 14.sp,
+                            )
+                        }
+                    }
                 }
             }
         }
+
+        Spacer(Modifier.height(20.dp))
+        PhoneStorageSection(onOpenPhoneStorage)
         Spacer(Modifier.height(16.dp))
     }
 

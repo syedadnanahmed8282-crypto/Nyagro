@@ -437,9 +437,12 @@ fun PillChip(label: String, selected: Boolean, onClick: () -> Unit) {
 fun SectionLabel(text: String) {
     Text(
         Lang.t(text).uppercase(),
-        style = MaterialTheme.typography.labelSmall,
         color = NyagroColors.Muted,
-        modifier = Modifier.padding(top = 18.dp, bottom = 8.dp, start = 2.dp),
+        fontWeight = FontWeight.Bold,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.8.sp,
+        modifier = Modifier.padding(top = 16.dp, bottom = 10.dp, start = 4.dp),
     )
 }
 

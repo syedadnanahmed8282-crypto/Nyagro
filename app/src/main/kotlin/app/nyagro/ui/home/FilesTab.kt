@@ -641,8 +641,12 @@ internal fun VaultCard(open: Boolean, count: Int, onClick: () -> Unit) {
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text("Private vault", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
-            Text(if (open) "Unlocked · $count files" else "Locked · opens with your PIN or password", color = Color(0xFFB9D6F2), fontSize = 12.sp)
+            Text("Private Vault", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(6.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFF7CC8A8)))
+                Spacer(Modifier.width(6.dp))
+                Text(if (open) "Unlocked · $count files" else "Encrypted · PIN or password", color = Color(0xFFBFDDF6), fontSize = 12.sp)
+            }
         }
         NIcon(IconKind.Chevron, Color(0xFFB9D6F2), Modifier.size(18.dp))
     }
